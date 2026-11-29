@@ -18,7 +18,8 @@ import { AiPhotoPromptsSeo, promptsSeoJsonLd } from './-ai-photo-prompts-seo';
 const title = 'AI Photo Prompts: 2000+ Copy-and-Paste Prompts';
 const description =
   'Browse 2000+ AI photo prompts you can copy and paste — portraits, backgrounds, outfits, product shots and restyles. Paste one, edit your own photo, no sign-up.';
-const ogImage = '/images/ai-photo-editor/ai-photo-prompts/og-cover.png';
+const ogImage =
+  '/images/ai-photo-editor/ai-photo-prompts/og-cover-20261129.jpg';
 
 const loadInitialGalleryPage = createServerFn({ method: 'GET' }).handler(
   async (): Promise<GalleryPage | null> => {
