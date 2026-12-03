@@ -71,12 +71,19 @@ export function DataTable<T>({
 
   // Adapt the simple Column<T> shape to react-table column defs. Server-side
   // pagination stays fully controlled by the page/total props.
+  // Pass header as a string (not `() => string`): flexRender treats functions as
+  // React components, and React 19 SSR hydration can duplicate bare text returns
+  // (headers become "PreviewPreview", string cells become "generalgeneral").
   const tableColumns = useMemo<ColumnDef<T>[]>(
     () =>
       columns.map((col, i) => ({
         id: String(i),
-        header: () => col.header,
-        cell: ({ row }) => col.cell(row.original),
+        header: col.header,
+        cell: ({ row }) => {
+          const node = col.cell(row.original);
+          if (node == null || typeof node === 'object') return node;
+          return <span>{node}</span>;
+        },
         meta: { className: col.className },
       })),
     [columns]
@@ -140,7 +147,8 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      {/* Table already wraps in overflow-x-auto; nesting another one breaks sticky columns. */}
+      <div className="relative">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -186,7 +194,7 @@ export function DataTable<T>({
               </TableRow>
             ) : (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow key={row.id} className="group">
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}

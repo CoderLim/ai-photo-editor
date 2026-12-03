@@ -19,14 +19,29 @@ function parseJson(value: string | null | undefined): Record<string, unknown> {
   }
 }
 
-function resultImageUrl(taskResult: string | null | undefined): string | null {
+function resultImageUrls(taskResult: string | null | undefined): string[] {
   const result = parseJson(taskResult);
   const images = result.images;
-  if (!Array.isArray(images) || images.length === 0) return null;
-  const first = images[0];
-  if (!first || typeof first !== 'object') return null;
-  const url = (first as { imageUrl?: unknown }).imageUrl;
-  return typeof url === 'string' && url ? url : null;
+  if (!Array.isArray(images)) return [];
+  return images
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const url = (item as { imageUrl?: unknown }).imageUrl;
+      return typeof url === 'string' && url ? url : null;
+    })
+    .filter((url): url is string => !!url);
+}
+
+function inputImageUrls(opts: Record<string, unknown>): string[] {
+  if (Array.isArray(opts.imageUrls)) {
+    return opts.imageUrls.filter(
+      (url): url is string => typeof url === 'string' && !!url
+    );
+  }
+  if (typeof opts.imageUrl === 'string' && opts.imageUrl) {
+    return [opts.imageUrl];
+  }
+  return [];
 }
 
 function resultErrorMessage(
@@ -119,15 +134,27 @@ export async function GET({ request }: AdminHandlerContext) {
         const opts = parseJson(row.options);
         const tool = typeof opts.tool === 'string' ? opts.tool : null;
         const quality = typeof opts.quality === 'string' ? opts.quality : null;
-        const originalUrl =
-          typeof opts.imageUrl === 'string' ? opts.imageUrl : null;
+        const imageSize =
+          typeof opts.imageSize === 'string' ? opts.imageSize : null;
+        const resolution =
+          typeof opts.resolution === 'string' ? opts.resolution : null;
+        const mode = typeof opts.mode === 'string' ? opts.mode : null;
+        const maskUrl = typeof opts.maskUrl === 'string' ? opts.maskUrl : null;
+        const imageUrls = inputImageUrls(opts);
+        const resultUrls = resultImageUrls(row.taskResult);
         const { options: _options, taskResult, ...rest } = row;
         return {
           ...rest,
           tool,
           quality,
-          originalUrl,
-          resultUrl: resultImageUrl(taskResult),
+          imageSize,
+          resolution,
+          mode,
+          maskUrl,
+          imageUrls,
+          originalUrl: imageUrls[0] ?? null,
+          resultUrls,
+          resultUrl: resultUrls[0] ?? null,
           errorMessage: resultErrorMessage(taskResult),
         };
       }

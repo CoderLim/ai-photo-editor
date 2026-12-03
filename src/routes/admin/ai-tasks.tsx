@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
+import { Eye } from 'lucide-react';
 
 import { tDynamic } from '@/core/i18n/dynamic';
 import { apiGet, type PageResult } from '@/lib/api-client';
@@ -8,7 +9,9 @@ import { formatDateTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
 import { DataTable, type Column } from '@/components/data-table';
+import { ImageLightbox } from '@/components/image-lightbox';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
@@ -41,7 +44,13 @@ interface AiTaskRow {
   costCredits: number;
   tool: string | null;
   quality: string | null;
+  imageSize: string | null;
+  resolution: string | null;
+  mode: string | null;
+  maskUrl: string | null;
+  imageUrls: string[];
   originalUrl: string | null;
+  resultUrls: string[];
   resultUrl: string | null;
   errorMessage: string | null;
   taskId: string | null;
@@ -69,6 +78,9 @@ const STATUS_BADGE: Record<
   failed: 'destructive',
   canceled: 'secondary',
 };
+
+const STICKY_ACTION_CLASS =
+  'sticky right-0 z-10 bg-card shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.25)] group-hover:bg-muted/50';
 
 function StatusBadge({ task }: { task: AiTaskRow }) {
   const badge = (
@@ -136,6 +148,21 @@ function Thumb({
   );
 }
 
+function DetailField({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <span className="text-muted-foreground">{label}: </span>
+      {children}
+    </div>
+  );
+}
+
 function AiTasksPage() {
   const initialSearch = Route.useSearch().search ?? '';
   const [page, setPage] = useState(1);
@@ -143,6 +170,9 @@ function AiTasksPage() {
   const [search, setSearch] = useState(initialSearch);
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
   const [active, setActive] = useState<AiTaskRow | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
+    null
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -173,39 +203,37 @@ function AiTasksPage() {
   const columns: Column<AiTaskRow>[] = [
     {
       header: m['admin.ai_tasks.preview'](),
-      cell: (t) => (
-        <button
-          type="button"
-          onClick={() => setActive(t)}
-          className="flex items-center gap-1.5"
-        >
-          <Thumb src={t.originalUrl} alt="" className="size-10" />
-          <Thumb src={t.resultUrl} alt="" className="size-10" />
-        </button>
-      ),
+      cell: (t) =>
+        t.resultUrl ? (
+          <button
+            type="button"
+            onClick={() =>
+              setLightbox({
+                src: t.resultUrl!,
+                alt: m['admin.ai_tasks.result'](),
+              })
+            }
+            className="block"
+            aria-label={m['admin.ai_tasks.preview_fullscreen']()}
+          >
+            <Thumb src={t.resultUrl} alt="" className="size-10" />
+          </button>
+        ) : (
+          <Thumb src={null} alt="" className="size-10" />
+        ),
     },
     {
       header: m['admin.ai_tasks.user'](),
+      className: 'max-w-[200px] overflow-hidden',
       cell: (t) => (
-        <UserCell
-          userId={t.userId}
-          name={t.userName}
-          email={t.userEmail}
-          image={t.userImage}
-        />
-      ),
-    },
-    {
-      header: m['admin.ai_tasks.prompt'](),
-      cell: (t) => (
-        <button
-          type="button"
-          onClick={() => setActive(t)}
-          className="text-muted-foreground hover:text-foreground block max-w-[260px] truncate text-left text-sm"
-          title={t.prompt}
-        >
-          {t.prompt || '—'}
-        </button>
+        <div className="max-w-[200px]">
+          <UserCell
+            userId={t.userId}
+            name={t.userName}
+            email={t.userEmail}
+            image={t.userImage}
+          />
+        </div>
       ),
     },
     {
@@ -235,6 +263,21 @@ function AiTasksPage() {
         <span className="text-muted-foreground text-sm">
           {formatDateTime(t.createdAt)}
         </span>
+      ),
+    },
+    {
+      header: m['admin.ai_tasks.actions_col'](),
+      className: cn('w-[88px]', STICKY_ACTION_CLASS),
+      cell: (t) => (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setActive(t)}
+        >
+          <Eye className="size-3.5" />
+          {m['admin.ai_tasks.view']()}
+        </Button>
       ),
     },
   ];
@@ -295,86 +338,66 @@ function AiTasksPage() {
                   {active.id}
                 </DialogDescription>
               </DialogHeader>
-              <div className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-5">
+                <div>
+                  <p className="text-muted-foreground mb-2 text-xs font-medium uppercase">
+                    {m['admin.ai_tasks.inputs']()}
+                  </p>
+                  {active.imageUrls.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {active.imageUrls.map((url) => (
+                        <button
+                          key={url}
+                          type="button"
+                          onClick={() =>
+                            setLightbox({
+                              src: url,
+                              alt: m['admin.ai_tasks.original'](),
+                            })
+                          }
+                          className="block"
+                        >
+                          <Thumb
+                            src={url}
+                            alt={m['admin.ai_tasks.original']()}
+                            fit="contain"
+                            className="bg-muted aspect-square w-full"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground text-sm">
+                      {m['admin.ai_tasks.no_inputs']()}
+                    </p>
+                  )}
+                </div>
+
+                {active.maskUrl && (
                   <div>
                     <p className="text-muted-foreground mb-2 text-xs font-medium uppercase">
-                      {m['admin.ai_tasks.original']()}
+                      {m['admin.ai_tasks.mask']()}
                     </p>
-                    <a
-                      href={active.originalUrl ?? undefined}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={cn(
-                        !active.originalUrl && 'pointer-events-none'
-                      )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightbox({
+                          src: active.maskUrl!,
+                          alt: m['admin.ai_tasks.mask'](),
+                        })
+                      }
+                      className="block max-w-xs"
                     >
                       <Thumb
-                        src={active.originalUrl}
-                        alt={m['admin.ai_tasks.original']()}
+                        src={active.maskUrl}
+                        alt={m['admin.ai_tasks.mask']()}
                         fit="contain"
-                        className="bg-muted max-h-[min(60vh,520px)] w-full"
+                        className="bg-muted aspect-square w-full"
                       />
-                    </a>
+                    </button>
                   </div>
-                  <div>
-                    <p className="text-muted-foreground mb-2 text-xs font-medium uppercase">
-                      {m['admin.ai_tasks.result']()}
-                    </p>
-                    <a
-                      href={active.resultUrl ?? undefined}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={cn(!active.resultUrl && 'pointer-events-none')}
-                    >
-                      <Thumb
-                        src={active.resultUrl}
-                        alt={m['admin.ai_tasks.result']()}
-                        fit="contain"
-                        className="bg-muted max-h-[min(60vh,520px)] w-full"
-                      />
-                    </a>
-                  </div>
-                </div>
-                <div className="grid gap-2 text-sm sm:grid-cols-2">
-                  <div>
-                    <span className="text-muted-foreground">
-                      {m['admin.ai_tasks.user']()}:{' '}
-                    </span>
-                    {active.userEmail || active.userName || active.userId}
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">
-                      {m['admin.ai_tasks.status']()}:{' '}
-                    </span>
-                    {tDynamic(`admin.ai_tasks.status_${active.status}`)}
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">
-                      {m['admin.ai_tasks.tool']()}:{' '}
-                    </span>
-                    {active.tool || '—'}
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">
-                      {m['admin.ai_tasks.credits']()}:{' '}
-                    </span>
-                    {active.costCredits}
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">
-                      {m['admin.ai_tasks.provider']()}:{' '}
-                    </span>
-                    {active.provider} / {active.model}
-                    {active.quality ? ` · ${active.quality}` : ''}
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">
-                      {m['admin.ai_tasks.created_at']()}:{' '}
-                    </span>
-                    {formatDateTime(active.createdAt)}
-                  </div>
-                </div>
+                )}
+
                 <div>
                   <p className="text-muted-foreground mb-1 text-xs font-medium uppercase">
                     {m['admin.ai_tasks.prompt']()}
@@ -383,6 +406,82 @@ function AiTasksPage() {
                     {active.prompt || '—'}
                   </p>
                 </div>
+
+                <div>
+                  <p className="text-muted-foreground mb-2 text-xs font-medium uppercase">
+                    {m['admin.ai_tasks.params']()}
+                  </p>
+                  <div className="grid gap-2 text-sm sm:grid-cols-2">
+                    <DetailField label={m['admin.ai_tasks.user']()}>
+                      {active.userEmail || active.userName || active.userId}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.status']()}>
+                      {tDynamic(`admin.ai_tasks.status_${active.status}`)}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.tool']()}>
+                      {active.tool || '—'}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.credits']()}>
+                      {active.costCredits}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.provider']()}>
+                      {active.provider}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.model']()}>
+                      {active.model}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.quality']()}>
+                      {active.quality || '—'}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.image_size']()}>
+                      {active.imageSize || '—'}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.resolution']()}>
+                      {active.resolution || '—'}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.mode']()}>
+                      {active.mode || '—'}
+                    </DetailField>
+                    <DetailField label={m['admin.ai_tasks.created_at']()}>
+                      {formatDateTime(active.createdAt)}
+                    </DetailField>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-muted-foreground mb-2 text-xs font-medium uppercase">
+                    {m['admin.ai_tasks.result']()}
+                  </p>
+                  {active.resultUrls.length > 0 ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {active.resultUrls.map((url) => (
+                        <button
+                          key={url}
+                          type="button"
+                          onClick={() =>
+                            setLightbox({
+                              src: url,
+                              alt: m['admin.ai_tasks.result'](),
+                            })
+                          }
+                          className="block"
+                        >
+                          <Thumb
+                            src={url}
+                            alt={m['admin.ai_tasks.result']()}
+                            fit="contain"
+                            className="bg-muted max-h-[min(50vh,420px)] w-full"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground text-sm">
+                      {m['admin.ai_tasks.no_result']()}
+                    </p>
+                  )}
+                </div>
+
                 {active.status === 'failed' && (
                   <div>
                     <p className="text-muted-foreground mb-1 text-xs font-medium uppercase">
@@ -399,6 +498,14 @@ function AiTasksPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {lightbox ? (
+        <ImageLightbox
+          src={lightbox.src}
+          alt={lightbox.alt}
+          onClose={() => setLightbox(null)}
+        />
+      ) : null}
     </div>
   );
 }
