@@ -69,6 +69,31 @@ test('isFalClientErrorStatus treats 422 as terminal and 502 as transient', () =>
   assert.equal(isFalClientErrorStatus(502), false);
 });
 
+test('extractFalErrorMessage prefers webhook payload detail to the generic error', () => {
+  assert.equal(
+    extractFalErrorMessage({
+      status: 'ERROR',
+      error: 'Unexpected status code: 422',
+      payload: {
+        detail: [
+          {
+            msg: 'The provided image URL is not accessible.',
+            type: 'image_load_error',
+          },
+        ],
+      },
+    }),
+    'The provided image URL is not accessible.'
+  );
+  assert.equal(
+    extractFalErrorMessage({
+      error: 'Unexpected status code: 422',
+      payload: null,
+    }),
+    'Unexpected status code: 422'
+  );
+});
+
 test('FalProvider.query marks HTTP 422 status as FAILED with content message', async () => {
   const provider = new FalProvider({ apiKey: 'test-only-fal-key' });
   globalThis.fetch = async (input) => {
@@ -76,6 +101,7 @@ test('FalProvider.query marks HTTP 422 status as FAILED with content message', a
     assert.match(url, /\/status$/);
     return new Response(
       JSON.stringify({
+        error: 'Unexpected status code: 422',
         detail: [
           {
             loc: ['body', 'prompt'],

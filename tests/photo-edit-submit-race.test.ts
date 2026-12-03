@@ -312,7 +312,10 @@ test('POST: webhook failure during generate stays failed', async () => {
     assert.equal(payload.data.status, 'failed');
     const failed = (await findTask(jobId))!;
     assert.equal(failed.status, AITaskStatus.FAILED);
-    assert.match(failed.taskResult || '', /Invalid status code: 422/);
+    assert.equal(
+      JSON.parse(failed.taskResult || '{}').error,
+      'provider failed'
+    );
     assert.equal(await getBalance(userId), 50);
   } finally {
     globalThis.fetch = originalFetch;

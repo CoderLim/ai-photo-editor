@@ -50,26 +50,29 @@ function detailMessage(detail: unknown): string | undefined {
 
 /**
  * Pull a human-readable Fal error from webhook / queue payloads.
- * Prefer top-level `error`; then `payload_error`, top-level `detail`, or
- * `payload.detail` (content-policy 422 bodies use top-level `detail`).
+ * Read the model's detail before the queue wrapper's error, which may
+ * contain only an HTTP status.
  */
 export function extractFalErrorMessage(
   data: Record<string, unknown> | null | undefined
 ): string | undefined {
   if (!data) return undefined;
+  const topDetail = detailMessage(data.detail);
+  if (topDetail) return topDetail;
+  const payload = data.payload;
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const payloadDetail = detailMessage(
+      (payload as { detail?: unknown }).detail
+    );
+    if (payloadDetail) return payloadDetail;
+  }
   if (typeof data.error === 'string' && data.error.trim()) {
     return data.error.trim();
   }
   if (typeof data.payload_error === 'string' && data.payload_error.trim()) {
     return data.payload_error.trim();
   }
-  const topDetail = detailMessage(data.detail);
-  if (topDetail) return topDetail;
-  const payload = data.payload;
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    return undefined;
-  }
-  return detailMessage((payload as { detail?: unknown }).detail);
+  return undefined;
 }
 
 /** Non-retryable Fal client failures (content policy, validation). */
