@@ -16,6 +16,7 @@ const STATIC_PATHS = [
   '/photo-background-changer',
   '/photo-text-editor',
   '/ai-photo-prompts',
+  '/model/nano-banana-3',
   '/image-to-image/',
   '/examples',
   '/guest-post',

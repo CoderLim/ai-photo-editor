@@ -604,12 +604,10 @@ export const Route = createFileRoute('/model/nano-banana-3')({
       path: PATH,
       image: SHARE_IMAGE,
     });
-    // Preview only. Do not index as a model-specific tool until the model is wired and tested.
     return {
       ...head,
       meta: [
         ...head.meta,
-        { name: 'robots', content: 'noindex, follow' },
         { property: 'og:image:type', content: 'image/png' },
         { property: 'og:image:width', content: '1200' },
         { property: 'og:image:height', content: '630' },
