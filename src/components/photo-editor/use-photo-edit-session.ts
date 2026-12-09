@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  assertReady,
+  updateState,
+  type FieldValue,
+  type GeneratorState,
+} from '@/sdk/ai-generator/core';
+import {
   GPT_IMAGE_MAX_IMAGE_BYTES,
   IMAGE_MIME_TYPES,
 } from '@/sdk/ai-generator/models/gpt-image';
+import { useGenerator } from '@/sdk/ai-generator/react';
 import { toast } from 'sonner';
 
 import { authClient, useSession } from '@/core/auth/client';
@@ -12,9 +19,16 @@ import {
   DEFAULT_PHOTO_IMAGE_SIZE,
   DEFAULT_PHOTO_RESOLUTION,
   isPhotoEditQuality,
+  isPhotoResolution,
   MAX_PHOTO_INPUT_IMAGES,
   PHOTO_EDIT_QUALITIES,
+  PHOTO_GENERATOR_DEFAULT_MODEL_ID,
+  PHOTO_GENERATOR_PRICING_VERSION,
+  PHOTO_GENERATOR_REGISTRY,
+  PHOTO_IMAGE_SIZES,
   photoEditCharge,
+  quotePhotoGenerator,
+  supportsPhotoModelSelection,
   type PhotoEditQuality,
   type PhotoImageSize,
   type PhotoResolution,
@@ -36,6 +50,7 @@ type Draft = {
   file?: File;
   prompt: string;
   quality?: PhotoEditQuality;
+  generator?: Pick<GeneratorState, 'modelId' | 'params'>;
 };
 
 const ACCEPTED_TYPES: readonly string[] = IMAGE_MIME_TYPES;
@@ -90,7 +105,12 @@ type UsePhotoEditSessionOptions = {
   getMaskFile?: () => Promise<Blob | null>;
 };
 
-function saveDraft(files: File[], prompt: string, quality: PhotoEditQuality) {
+function saveDraft(
+  files: File[],
+  prompt: string,
+  quality: PhotoEditQuality,
+  generator?: Draft['generator']
+) {
   if (typeof indexedDB === 'undefined' || !files.length) return;
   const req = indexedDB.open('getaiphotoeditor-draft', 1);
   req.onupgradeneeded = () => {
@@ -100,7 +120,7 @@ function saveDraft(files: File[], prompt: string, quality: PhotoEditQuality) {
   req.onsuccess = () => {
     const tx = req.result.transaction('files', 'readwrite');
     tx.objectStore('files').put(
-      { files, prompt, quality } satisfies Draft,
+      { files, prompt, quality, generator } satisfies Draft,
       'current'
     );
     tx.oncomplete = () => req.result.close();
@@ -157,15 +177,40 @@ export function usePhotoEditSession({
   const requestId = useRef<string | null>(null);
   const [images, setImages] = useState<SessionImage[]>([]);
   const [prompt, setPrompt] = useState(fixedPrompt || '');
-  const [quality, setQuality] = useState<PhotoEditQuality>(
-    DEFAULT_PHOTO_EDIT_QUALITY
+  const generator = useGenerator(
+    PHOTO_GENERATOR_REGISTRY,
+    PHOTO_GENERATOR_DEFAULT_MODEL_ID,
+    requireImage ? 'image-to-image' : 'text-to-image'
   );
-  const [imageSize, setImageSize] = useState<PhotoImageSize>(
-    DEFAULT_PHOTO_IMAGE_SIZE
-  );
-  const [resolution, setResolution] = useState<PhotoResolution>(
-    DEFAULT_PHOTO_RESOLUTION
-  );
+  const modelSelectionEnabled = supportsPhotoModelSelection(toolSlug);
+  const isDefaultModel =
+    generator.model.id === PHOTO_GENERATOR_DEFAULT_MODEL_ID;
+  const rawQuality = generator.state.params.quality;
+  const quality = isPhotoEditQuality(rawQuality)
+    ? rawQuality
+    : DEFAULT_PHOTO_EDIT_QUALITY;
+  const rawResolution = generator.state.params.resolution;
+  const resolution = isPhotoResolution(rawResolution)
+    ? rawResolution
+    : DEFAULT_PHOTO_RESOLUTION;
+  const imageSize =
+    PHOTO_IMAGE_SIZES.find(
+      (option) => option.label === generator.state.params.aspectRatio
+    )?.id ?? DEFAULT_PHOTO_IMAGE_SIZE;
+  const selectedCost =
+    creditCost ??
+    (modelSelectionEnabled
+      ? quotePhotoGenerator(generator.model.id, generator.state.params)
+      : photoEditCharge(quality, resolution).credits);
+  const submitLock = useRef(false);
+  useEffect(() => {
+    generator.patch({
+      workflow: requireImage ? 'image-to-image' : 'text-to-image',
+    });
+    // A mode switch is the only external workflow change in this host.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requireImage]);
+
   const [sourceJobId, setSourceJobId] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<
@@ -213,7 +258,15 @@ export function usePhotoEditSession({
     const draftable = imagesRef.current
       .map((item) => item.file)
       .filter((f): f is File => Boolean(f));
-    if (draftable.length) saveDraft(draftable, prompt, quality);
+    if (draftable.length)
+      saveDraft(
+        draftable,
+        prompt,
+        quality,
+        modelSelectionEnabled
+          ? { modelId: generator.model.id, params: generator.state.params }
+          : undefined
+      );
     setCreditGate(mode);
   };
 
@@ -253,8 +306,22 @@ export function usePhotoEditSession({
         }));
         replaceImages(next);
         if (restoreDraftPrompt) setPrompt((value.result as Draft).prompt || '');
-        if (isPhotoEditQuality((value.result as Draft).quality))
-          setQuality((value.result as Draft).quality!);
+        const saved = value.result as Draft;
+        if (
+          modelSelectionEnabled &&
+          saved.generator &&
+          PHOTO_GENERATOR_REGISTRY.list().some(
+            (model) => model.id === saved.generator?.modelId
+          ) &&
+          saved.generator.params &&
+          typeof saved.generator.params === 'object'
+        ) {
+          generator.selectModel(saved.generator.modelId, {
+            params: saved.generator.params,
+          });
+        } else if (isPhotoEditQuality(saved.quality)) {
+          generator.patch({ params: { quality: saved.quality } });
+        }
       };
       tx.oncomplete = () => request.result.close();
     };
@@ -312,6 +379,14 @@ export function usePhotoEditSession({
         ) {
           setStatus('failed');
           requestId.current = null;
+          void fetch('/api/credits')
+            .then(dataOrThrow)
+            .then((data) => refreshHeaderCredits(data.balance))
+            .catch(() => {
+              void queryClient.invalidateQueries({
+                queryKey: ['user-credits', 'balance'],
+              });
+            });
           const detail = typeof job.error === 'string' ? job.error.trim() : '';
           reportError(
             detail
@@ -335,12 +410,21 @@ export function usePhotoEditSession({
   const persistDraftFrom = (
     next: SessionImage[],
     nextPrompt = fixedPrompt || prompt,
-    nextQuality = quality
+    nextQuality = quality,
+    nextGenerator: Pick<GeneratorState, 'modelId' | 'params'> = generator.state
   ) => {
     const files = next
       .map((item) => item.file)
       .filter((f): f is File => Boolean(f));
-    if (files.length) saveDraft(files, nextPrompt, nextQuality);
+    if (files.length)
+      saveDraft(
+        files,
+        nextPrompt,
+        nextQuality,
+        modelSelectionEnabled
+          ? { modelId: nextGenerator.modelId, params: nextGenerator.params }
+          : undefined
+      );
     else clearDraft();
   };
 
@@ -466,21 +550,55 @@ export function usePhotoEditSession({
     requestId.current = null;
   };
 
-  const changeQuality = (next: PhotoEditQuality) => {
-    setQuality(next);
+  const changeGeneratorParam = (name: string, value: FieldValue) => {
+    if (submitLock.current || status === 'pending' || status === 'submitting')
+      return;
+    const next = updateState(generator.state, generator.model, {
+      params: { [name]: value },
+    });
+    generator.patch({ params: next.params });
     requestId.current = null;
-    persistDraftFrom(imagesRef.current, fixedPrompt || prompt, next);
+    const nextQuality = isPhotoEditQuality(next.params.quality)
+      ? next.params.quality
+      : DEFAULT_PHOTO_EDIT_QUALITY;
+    persistDraftFrom(
+      imagesRef.current,
+      fixedPrompt || prompt,
+      nextQuality,
+      next
+    );
   };
-
+  const changeModel = (modelId: string) => {
+    if (
+      !modelSelectionEnabled ||
+      submitLock.current ||
+      status === 'pending' ||
+      status === 'submitting' ||
+      modelId === generator.model.id
+    )
+      return;
+    const model = PHOTO_GENERATOR_REGISTRY.get(modelId);
+    const next = updateState(generator.state, model);
+    generator.selectModel(modelId);
+    requestId.current = null;
+    const nextQuality = isPhotoEditQuality(next.params.quality)
+      ? next.params.quality
+      : DEFAULT_PHOTO_EDIT_QUALITY;
+    persistDraftFrom(
+      imagesRef.current,
+      fixedPrompt || prompt,
+      nextQuality,
+      next
+    );
+  };
+  const changeQuality = (next: PhotoEditQuality) =>
+    changeGeneratorParam('quality', next);
   const changeImageSize = (next: PhotoImageSize) => {
-    setImageSize(next);
-    requestId.current = null;
+    const option = PHOTO_IMAGE_SIZES.find((item) => item.id === next);
+    if (option) changeGeneratorParam('aspectRatio', option.label);
   };
-
-  const changeResolution = (next: PhotoResolution) => {
-    setResolution(next);
-    requestId.current = null;
-  };
+  const changeResolution = (next: PhotoResolution) =>
+    changeGeneratorParam('resolution', next);
 
   const changePrompt = (next: string) => {
     setPrompt(next);
@@ -494,6 +612,8 @@ export function usePhotoEditSession({
   };
 
   const submit = async () => {
+    if (submitLock.current || status === 'pending' || status === 'submitting')
+      return;
     if (requireImage && !imagesRef.current.length)
       return reportError('Upload a photo first.');
     const editPrompt = (fixedPrompt || prompt).trim();
@@ -504,6 +624,28 @@ export function usePhotoEditSession({
           : 'Describe what to generate first.'
       );
     }
+    if (modelSelectionEnabled) {
+      try {
+        assertReady(
+          {
+            ...generator.state,
+            workflow: requireImage ? 'image-to-image' : 'text-to-image',
+            prompt: editPrompt,
+            inputs: requireImage
+              ? { referenceImages: imagesRef.current.map((item) => item.id) }
+              : {},
+          },
+          generator.model
+        );
+      } catch (error) {
+        return reportError(
+          error instanceof Error
+            ? error.message
+            : 'Invalid generation settings.'
+        );
+      }
+    }
+    submitLock.current = true;
     setError(null);
     setStatus('submitting');
     let guest = Boolean(session?.user?.isAnonymous);
@@ -513,7 +655,10 @@ export function usePhotoEditSession({
     try {
       // Snapshot before any async auth / credit checks. Loading must not
       // clear the canvas while we are preparing a precision edit.
-      const maskBlob = requireImage && getMaskFile ? await getMaskFile() : null;
+      const maskBlob =
+        requireImage && isDefaultModel && getMaskFile
+          ? await getMaskFile()
+          : null;
       if (!session?.user) {
         step = 'anonymous';
         const anonymous = await authClient.signIn.anonymous();
@@ -537,9 +682,11 @@ export function usePhotoEditSession({
 
       step = 'credits';
       const credits = await dataOrThrow(await fetch('/api/credits'));
-      const cost = creditCost ?? photoEditCharge(quality, resolution).credits;
+      const cost = selectedCost;
       refreshHeaderCredits(credits.balance);
-      if (credits.balance < cost) {
+      // A previously submitted request may have already reserved its credits.
+      // Let the server decide whether this is a retry or a new charge.
+      if (credits.balance < cost && !requestId.current) {
         showCreditGate(guest ? 'signup' : 'purchase');
         setStatus('idle');
         return;
@@ -626,10 +773,28 @@ export function usePhotoEditSession({
             imageSize,
             resolution,
             requestId: requestId.current,
+            ...(modelSelectionEnabled
+              ? {
+                  generator: {
+                    modelId: generator.model.id,
+                    params: generator.state.params,
+                    pricingVersion: PHOTO_GENERATOR_PRICING_VERSION,
+                  },
+                }
+              : {}),
           }),
         })
       );
-      refreshHeaderCredits(Math.max(0, credits.balance - cost));
+      // Read the authoritative balance after reservation; a retry may return
+      // an already charged job, so subtracting its credits twice is incorrect.
+      void fetch('/api/credits')
+        .then(dataOrThrow)
+        .then((data) => refreshHeaderCredits(data.balance))
+        .catch(() => {
+          void queryClient.invalidateQueries({
+            queryKey: ['user-credits', 'balance'],
+          });
+        });
       setJobId(created.jobId);
       setStatus('pending');
     } catch (err: any) {
@@ -663,6 +828,8 @@ export function usePhotoEditSession({
         ...(totalKb ? { fileKb: Math.round(totalKb / 1024) } : {}),
       });
       reportError(PROMPT_SAFETY_TOAST[message] || message);
+    } finally {
+      submitLock.current = false;
     }
   };
 
@@ -688,7 +855,10 @@ export function usePhotoEditSession({
 
   const selectedQuality = {
     ...PHOTO_EDIT_QUALITIES.find((item) => item.id === quality)!,
-    credits: photoEditCharge(quality, resolution).credits,
+    label: isDefaultModel
+      ? PHOTO_EDIT_QUALITIES.find((item) => item.id === quality)!.label
+      : resolution.toUpperCase(),
+    credits: selectedCost,
   };
   const loading = status === 'submitting' || status === 'pending';
 
@@ -712,6 +882,12 @@ export function usePhotoEditSession({
     showOriginal,
     setShowOriginal,
     selectedQuality,
+    modelId: generator.model.id,
+    modelName: generator.model.name,
+    generatorParams: generator.state.params,
+    modelSelectionEnabled,
+    changeGeneratorParam,
+    changeModel,
     loading,
     chooseFile,
     addFiles,

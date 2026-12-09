@@ -3,25 +3,30 @@ import { test } from 'node:test';
 
 import {
   PHOTO_EDIT_QUALITIES,
+  PHOTO_GENERATOR_DEFAULT_MODEL_ID,
+  PHOTO_GENERATOR_PRICING_VERSION,
   PHOTO_GENERATOR_REGISTRY,
   PHOTO_IMAGE_SIZES,
   PHOTO_RESOLUTIONS,
   photoEditCharge,
+  quotePhotoGenerator,
 } from '../src/modules/photo-editor/config';
 import { createRegistry } from '../src/sdk/ai-generator/core';
 import { gptImage26, nanoBanana2 } from '../src/sdk/ai-generator/models';
 
 const gpt = createRegistry([gptImage26]).get(gptImage26.id);
 
-test('site registry does not expose the unintegrated candidate model', () => {
+test('site registry enables only supported single-output model profiles', () => {
   assert.deepEqual(
     PHOTO_GENERATOR_REGISTRY.list().map((model) => model.id),
-    [gptImage26.id]
+    [gptImage26.id, nanoBanana2.id]
   );
-  assert.throws(
-    () => PHOTO_GENERATOR_REGISTRY.get(nanoBanana2.id),
-    /Unknown model/
-  );
+  const nano = PHOTO_GENERATOR_REGISTRY.get(nanoBanana2.id);
+  const spec = nano.workflows['image-to-image'];
+  assert.equal(spec.slots.referenceImages.max, 8);
+  assert.equal(Object.hasOwn(spec.slots, 'mask'), false);
+  assert.equal(Object.hasOwn(spec.fields, 'outputCount'), false);
+  assert.equal(Object.hasOwn(spec.fields, 'outputFormat'), false);
 });
 
 test('legacy Photo Editor config and charges remain stable and follow the SDK capability profile', () => {
@@ -71,6 +76,15 @@ test('homepage and image-to-image settings preserve the existing control order',
           changeQuality: noop,
           changeResolution: noop,
           changeImageSize: noop,
+          modelId: PHOTO_GENERATOR_DEFAULT_MODEL_ID,
+          modelSelectionEnabled: true,
+          generatorParams: {
+            quality: 'medium',
+            resolution: '1k',
+            aspectRatio: 'auto',
+          },
+          changeModel: noop,
+          changeGeneratorParam: noop,
         },
       })
     );
@@ -80,4 +94,103 @@ test('homepage and image-to-image settings preserve the existing control order',
     assert.ok(resolution >= 0 && aspect > resolution && quality > aspect);
     assert.match(markup, /Everyday edits with a balanced cost/);
   }
+});
+
+test('Nano Banana settings use its own fields and price without GPT quality controls', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { PhotoGeneratorSettings } =
+    await import('../src/components/photo-editor/photo-generator-settings');
+  const noop = () => {};
+  const markup = renderToStaticMarkup(
+    createElement(PhotoGeneratorSettings, {
+      edit: {
+        quality: 'medium',
+        resolution: '2k',
+        imageSize: 'auto',
+        loading: false,
+        changeQuality: noop,
+        changeResolution: noop,
+        changeImageSize: noop,
+        modelId: nanoBanana2.id,
+        modelSelectionEnabled: true,
+        generatorParams: { resolution: '2k', aspectRatio: '3:2' },
+        changeModel: noop,
+        changeGeneratorParam: noop,
+      },
+    })
+  );
+  assert.match(markup, /Nano Banana 2/);
+  assert.match(markup, /3:2/);
+  assert.doesNotMatch(markup, />Quality</);
+  assert.equal(quotePhotoGenerator(nanoBanana2.id, { resolution: '1k' }), 20);
+  assert.equal(quotePhotoGenerator(nanoBanana2.id, { resolution: '2k' }), 30);
+  assert.equal(quotePhotoGenerator(nanoBanana2.id, { resolution: '4k' }), 40);
+});
+
+test('server binding validates workflow, model, pricing, parameters and input slots', async () => {
+  const { preparePhotoGeneration } =
+    await import('../src/modules/photo-editor/generator-binding');
+  const input = {
+    generator: {
+      modelId: nanoBanana2.id,
+      params: { aspectRatio: '3:2', resolution: '2k' },
+      pricingVersion: PHOTO_GENERATOR_PRICING_VERSION,
+    },
+    tool: 'general',
+    prompt: 'Change the background',
+    imageUrls: ['https://example.test/image.png'],
+    maskUrl: '',
+  };
+  const edit = preparePhotoGeneration(input);
+  assert.equal(edit.providerRequest.endpoint, 'fal-ai/nano-banana-2/edit');
+  assert.deepEqual(edit.providerRequest.options, {
+    aspect_ratio: '3:2',
+    resolution: '2K',
+    num_images: 1,
+    output_format: 'png',
+    limit_generations: true,
+    image_urls: input.imageUrls,
+  });
+  assert.equal(edit.credits, 30);
+  assert.equal(
+    preparePhotoGeneration({ ...input, imageUrls: [] }).providerRequest
+      .endpoint,
+    'fal-ai/nano-banana-2'
+  );
+  assert.throws(
+    () => preparePhotoGeneration({ ...input, maskUrl: 'mask' }),
+    /Unsupported media slot/
+  );
+  assert.throws(
+    () => preparePhotoGeneration({ ...input, tool: 'remove-background' }),
+    /Unsupported generator request/
+  );
+  assert.throws(
+    () =>
+      preparePhotoGeneration({
+        ...input,
+        generator: { ...input.generator, pricingVersion: 'old' },
+      }),
+    /Pricing changed/
+  );
+  assert.throws(
+    () =>
+      preparePhotoGeneration({
+        ...input,
+        generator: { ...input.generator, modelId: 'untrusted/model' },
+      }),
+    /Unknown model/
+  );
+  assert.throws(
+    () =>
+      preparePhotoGeneration({
+        ...input,
+        generator: {
+          ...input.generator,
+          params: { ...input.generator.params, outputCount: 4 },
+        },
+      }),
+    /Unsupported field/
+  );
 });

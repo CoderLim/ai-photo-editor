@@ -17,6 +17,8 @@ import {
   DEFAULT_PHOTO_EDIT_QUALITY,
   getPhotoTool,
   MAX_PHOTO_INPUT_IMAGES,
+  PHOTO_GENERATOR_DEFAULT_MODEL_ID,
+  PHOTO_IMAGE_SIZES,
   photoEditCharge,
   PhotoEditQualityError,
   photoImageSize,
@@ -28,6 +30,7 @@ import {
   type PhotoImageSize,
   type PhotoResolution,
 } from '@/modules/photo-editor/config';
+import { preparePhotoGeneration } from '@/modules/photo-editor/generator-binding';
 import {
   assertPromptAllowed,
   PromptSafetyError,
@@ -94,6 +97,8 @@ export async function POST({ request }: { request: Request }) {
   } catch {
     return respErr('Invalid JSON');
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    return respErr('Invalid request');
   const requestedPrompt =
     typeof body.prompt === 'string' ? body.prompt.trim() : '';
   const imageUrlsRaw = Array.isArray(body.imageUrls)
@@ -101,7 +106,7 @@ export async function POST({ request }: { request: Request }) {
     : typeof body.imageUrl === 'string' && body.imageUrl
       ? [body.imageUrl]
       : [];
-  const imageUrls = imageUrlsRaw
+  const imageUrls: string[] = imageUrlsRaw
     .filter((url: unknown): url is string => typeof url === 'string')
     .map((url: string) => url.trim())
     .filter(Boolean);
@@ -178,44 +183,71 @@ export async function POST({ request }: { request: Request }) {
   if (tool !== 'general' && !getPhotoTool(tool))
     return respErr('Unsupported tool');
 
-  // Credits, model, and provider are server-side. credits, costCredits, model,
-  // provider, and price on the body are ignored so a client cannot undercharge.
-  // Aspect ratio + resolution for GPT Image 2.6. Background removal ignores
-  // both — that model has no size control.
+  // Legacy clients remain compatible. The new structured request is an
+  // allowlisted model ID and canonical params, never an arbitrary endpoint/price.
+  let prepared: ReturnType<typeof preparePhotoGeneration> | undefined;
   let imageSize: PhotoImageSize | undefined;
   let resolution: PhotoResolution | undefined;
-  if (!isBackgroundRemoval) {
+  let charge: {
+    credits: number;
+    quality?: ReturnType<typeof photoEditCharge>['quality'];
+    resolution?: PhotoResolution;
+  };
+  if (body.generator !== undefined) {
     try {
-      imageSize = photoImageSize(body.imageSize);
-      resolution = photoResolution(body.resolution);
+      prepared = preparePhotoGeneration({
+        generator: body.generator,
+        tool,
+        prompt,
+        imageUrls,
+        maskUrl,
+      });
+      charge = { credits: prepared.credits };
+      if (prepared.modelId === PHOTO_GENERATOR_DEFAULT_MODEL_ID) {
+        imageSize = PHOTO_IMAGE_SIZES.find(
+          (option) => option.label === prepared!.params.aspectRatio
+        )?.id;
+        resolution = photoResolution(prepared.params.resolution);
+      }
+    } catch (error) {
+      return respErr(
+        error instanceof Error ? error.message : 'Invalid generator request',
+        { status: 400 }
+      );
+    }
+  } else {
+    if (!isBackgroundRemoval) {
+      try {
+        imageSize = photoImageSize(body.imageSize);
+        resolution = photoResolution(body.resolution);
+      } catch (error) {
+        if (
+          error instanceof PhotoImageSizeError ||
+          error instanceof PhotoResolutionError
+        ) {
+          return respErr(error.message, { status: 400 });
+        }
+        throw error;
+      }
+    }
+
+    try {
+      charge = isBackgroundRemoval
+        ? {
+            quality: DEFAULT_PHOTO_EDIT_QUALITY,
+            resolution: '1k',
+            credits: BACKGROUND_REMOVAL_CREDITS,
+          }
+        : photoEditCharge(body.quality, resolution);
     } catch (error) {
       if (
-        error instanceof PhotoImageSizeError ||
+        error instanceof PhotoEditQualityError ||
         error instanceof PhotoResolutionError
       ) {
         return respErr(error.message, { status: 400 });
       }
       throw error;
     }
-  }
-
-  let charge: ReturnType<typeof photoEditCharge>;
-  try {
-    charge = isBackgroundRemoval
-      ? {
-          quality: DEFAULT_PHOTO_EDIT_QUALITY,
-          resolution: '1k',
-          credits: BACKGROUND_REMOVAL_CREDITS,
-        }
-      : photoEditCharge(body.quality, resolution);
-  } catch (error) {
-    if (
-      error instanceof PhotoEditQualityError ||
-      error instanceof PhotoResolutionError
-    ) {
-      return respErr(error.message, { status: 400 });
-    }
-    throw error;
   }
 
   if (!isTextToImage) {
@@ -263,21 +295,36 @@ export async function POST({ request }: { request: Request }) {
       return respErr('Upload a mask you own', { status: 403 });
   }
 
-  const stableId =
-    'edit_' +
-    md5(
-      user.id +
-        ':' +
-        requestId +
-        ':' +
-        charge.quality +
-        (imageSize ? ':' + imageSize : '') +
-        (resolution ? ':' + resolution : '')
-    );
+  const stableId = prepared
+    ? 'edit_' + md5(user.id + ':generator-v1:' + requestId)
+    : 'edit_' +
+      md5(
+        user.id +
+          ':' +
+          requestId +
+          ':' +
+          charge.quality +
+          (imageSize ? ':' + imageSize : '') +
+          (resolution ? ':' + resolution : '')
+      );
+  const matchesGeneratorRequest = (options: string | null | undefined) => {
+    if (!prepared) return true;
+    try {
+      return (
+        JSON.parse(options || '{}').generatorSignature === prepared.signature
+      );
+    } catch {
+      return false;
+    }
+  };
   const previous = await findTask(stableId);
   if (previous) {
     if (previous.userId !== user.id)
       return respErr('Forbidden', { status: 403 });
+    if (!matchesGeneratorRequest(previous.options))
+      return respErr('Request ID already used with different parameters', {
+        status: 409,
+      });
     return respData({
       jobId: previous.id,
       status: previous.status,
@@ -295,9 +342,10 @@ export async function POST({ request }: { request: Request }) {
     );
   }
   const provider =
-    isBackgroundRemoval || isTextToImage
+    prepared?.providerRequest.provider ??
+    (isBackgroundRemoval || isTextToImage
       ? 'fal'
-      : await getSelectedPhotoProvider();
+      : await getSelectedPhotoProvider());
   let instance: Awaited<ReturnType<typeof createPhotoProvider>>;
   try {
     instance = await createPhotoProvider(
@@ -306,7 +354,8 @@ export async function POST({ request }: { request: Request }) {
         ? 'remove-background'
         : isTextToImage
           ? 'text-to-image'
-          : 'edit'
+          : 'edit',
+      prepared?.providerRequest.endpoint
     );
   } catch {
     return respErr('Image editing service is not configured', { status: 503 });
@@ -345,7 +394,16 @@ export async function POST({ request }: { request: Request }) {
               ...(imageUrls.length > 1 ? { imageUrls } : {}),
             }),
         tool,
-        quality: charge.quality,
+        ...(prepared
+          ? {
+              generatorModelId: prepared.modelId,
+              generatorWorkflow: prepared.workflow,
+              generatorParams: prepared.params,
+              generatorSignature: prepared.signature,
+              quality: prepared.params.quality,
+              resolution: prepared.params.resolution,
+            }
+          : { quality: charge.quality }),
         ...(imageSize ? { imageSize } : {}),
         ...(resolution ? { resolution } : {}),
         ...(isTextToImage ? { mode: 'text-to-image' } : {}),
@@ -366,6 +424,10 @@ export async function POST({ request }: { request: Request }) {
     });
   }
   if (task.alreadyExisted) {
+    if (!matchesGeneratorRequest(task.options))
+      return respErr('Request ID already used with different parameters', {
+        status: 409,
+      });
     return respData({
       jobId: task.id,
       status: task.status,
@@ -385,18 +447,20 @@ export async function POST({ request }: { request: Request }) {
         mediaType: AIMediaType.IMAGE,
         model: instance.model,
         prompt,
-        options: isBackgroundRemoval
-          ? { image_url: imageUrl }
-          : isTextToImage
-            ? photoTextToImageInput(charge.quality, imageSize!, resolution!)
-            : photoModelInput(
-                provider,
-                imageUrls,
-                charge.quality,
-                maskUrl || undefined,
-                imageSize,
-                resolution
-              ),
+        options:
+          prepared?.providerRequest.options ??
+          (isBackgroundRemoval
+            ? { image_url: imageUrl }
+            : isTextToImage
+              ? photoTextToImageInput(charge.quality!, imageSize!, resolution!)
+              : photoModelInput(
+                  provider,
+                  imageUrls,
+                  charge.quality!,
+                  maskUrl || undefined,
+                  imageSize,
+                  resolution
+                )),
         async: true,
         callbackUrl,
       },

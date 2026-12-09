@@ -343,10 +343,13 @@ test('edit API charges the server quality price and ignores client amounts', asy
         body: JSON.parse(String(init?.body || '{}')),
         auth: new Headers(init?.headers).get('authorization') || '',
       });
-      return new Response(JSON.stringify({ request_id: 'req-test' }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ request_id: 'req-test-' + calls.length }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }
+      );
     }
     return originalFetch(input, init);
   };
@@ -622,6 +625,200 @@ test('edit API charges the server quality price and ignores client amounts', asy
     });
     assert.equal(t2iWithMask.status, 400);
     assert.match(t2iWithMask.payload.message, /text-to-image/i);
+
+    // SDK request: model and normalized params are allowlisted, pricing is server-side.
+    await grant({ userId, credits: 200, description: 'SDK integration test' });
+    const generator = {
+      modelId: 'nano-banana-2',
+      params: { aspectRatio: '3:2', resolution: '2k' },
+      pricingVersion: 'photo-generator-v1',
+    };
+    const sdkBalance = await getBalance(userId);
+    const sdkCalls = calls.length;
+    const sdk = await post({
+      requestId: 'sdk-nano-edit-0001',
+      generator,
+      credits: 1,
+    });
+    assert.equal(sdk.status, 200, JSON.stringify(sdk.payload));
+    assert.equal(sdk.payload.data.credits, 30);
+    assert.equal(await getBalance(userId), sdkBalance - 30);
+    assert.equal(calls.length, sdkCalls + 1);
+    assert.match(calls.at(-1)!.url, /fal-ai\/nano-banana-2\/edit$/);
+    assert.deepEqual(calls.at(-1)!.body, {
+      prompt: 'Remove the passerby and keep the subject.',
+      aspect_ratio: '3:2',
+      resolution: '2K',
+      num_images: 1,
+      output_format: 'png',
+      limit_generations: true,
+      image_urls: [imageUrl],
+    });
+    const [sdkTask] = await db()
+      .select()
+      .from(aiTask)
+      .where(eq(aiTask.id, sdk.payload.data.jobId));
+    assert.equal(sdkTask.model, 'fal-ai/nano-banana-2/edit');
+    assert.equal(sdkTask.provider, 'fal');
+    assert.equal(
+      JSON.parse(sdkTask.options || '{}').generatorModelId,
+      'nano-banana-2'
+    );
+    assert.equal(
+      JSON.parse(sdkTask.options || '{}').generatorWorkflow,
+      'image-to-image'
+    );
+
+    const sdkReplay = await post({
+      requestId: 'sdk-nano-edit-0001',
+      generator,
+    });
+    assert.equal(sdkReplay.payload.data.jobId, sdk.payload.data.jobId);
+    assert.equal(await getBalance(userId), sdkBalance - 30);
+    assert.equal(calls.length, sdkCalls + 1);
+    const conflict = await post({
+      requestId: 'sdk-nano-edit-0001',
+      generator: {
+        ...generator,
+        params: { ...generator.params, resolution: '4k' },
+      },
+    });
+    assert.equal(conflict.status, 409);
+    const changedModel = await post({
+      requestId: 'sdk-nano-edit-0001',
+      generator: {
+        ...generator,
+        modelId: 'gpt-image-2.6',
+        params: { aspectRatio: '1:1', resolution: '1k', quality: 'medium' },
+      },
+    });
+    assert.equal(changedModel.status, 409);
+    for (const [index, extra] of [
+      { generator: { ...generator, modelId: 'unknown-model' } },
+      { generator: { ...generator, pricingVersion: 'stale' } },
+      {
+        generator: {
+          ...generator,
+          params: { ...generator.params, outputCount: 4 },
+        },
+      },
+      { generator, maskUrl, maskUploadToken },
+      { generator, tool: 'remove-background' },
+      {
+        generator: {
+          ...generator,
+          params: { ...generator.params, resolution: '8k' },
+        },
+      },
+    ].entries()) {
+      const invalid = await post({
+        requestId: 'sdk-invalid-case-' + index,
+        ...extra,
+      });
+      assert.equal(invalid.status, 400, JSON.stringify(invalid.payload));
+    }
+    const forbidden = await post({
+      requestId: 'sdk-forbidden-img-1',
+      generator,
+      uploadToken: 'invalid',
+    });
+    assert.equal(forbidden.status, 403);
+    assert.equal(await getBalance(userId), sdkBalance - 30);
+    assert.equal(calls.length, sdkCalls + 1);
+
+    const sdkText = await post({
+      requestId: 'sdk-nano-text-0001',
+      generator,
+      imageUrl: '',
+      uploadToken: '',
+    });
+    assert.equal(sdkText.status, 200, JSON.stringify(sdkText.payload));
+    assert.match(calls.at(-1)!.url, /fal-ai\/nano-banana-2$/);
+    assert.equal('image_urls' in calls.at(-1)!.body, false);
+    assert.equal(await getBalance(userId), sdkBalance - 60);
+    const sdkGpt = await post({
+      requestId: 'sdk-gpt-edit-0001',
+      generator: {
+        ...generator,
+        modelId: 'gpt-image-2.6',
+        params: { aspectRatio: '1:1', resolution: '2k', quality: 'medium' },
+      },
+    });
+    assert.equal(sdkGpt.status, 200, JSON.stringify(sdkGpt.payload));
+    assert.equal(sdkGpt.payload.data.credits, 20);
+    assert.match(calls.at(-1)!.url, /openai\/gpt-image-2\.6\/flare\/edit$/);
+    assert.deepEqual(calls.at(-1)!.body.image_size, {
+      width: 2048,
+      height: 2048,
+    });
+    assert.equal(await getBalance(userId), sdkBalance - 80);
+
+    const { reconcilePhotoEditTask } =
+      await import('../src/modules/photo-editor/reconcile');
+    const { findTask } = await import('../src/modules/ai-tasks/service');
+    const successRemoteId = sdkTask.taskId;
+    assert.ok(successRemoteId);
+    const failedTask = await findTask(sdkText.payload.data.jobId);
+    assert.ok(failedTask?.taskId);
+    const queryCalls: string[] = [];
+    const submitMock = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes('/requests/')) {
+        queryCalls.push(url);
+        const body = url.endsWith('/status')
+          ? url.includes('/' + failedTask.taskId + '/')
+            ? { status: 'COMPLETED', error: 'test failure' }
+            : { status: 'COMPLETED' }
+          : {
+              images: [
+                {
+                  url: 'https://cdn.example.test/nano-result.png',
+                  content_type: 'image/png',
+                },
+              ],
+            };
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return submitMock(input, init);
+    };
+    try {
+      const completed = await reconcilePhotoEditTask(sdkTask, {
+        persistOutput: async (url, id) => {
+          assert.equal(url, 'https://cdn.example.test/nano-result.png');
+          assert.equal(id, sdkTask.id);
+          return 'https://cdn.example.test/persisted-nano.png';
+        },
+      });
+      assert.equal(completed.status, 'success');
+      assert.equal(
+        JSON.parse(completed.taskResult || '{}').images[0].imageUrl,
+        'https://cdn.example.test/persisted-nano.png'
+      );
+      assert.equal(await getBalance(userId), sdkBalance - 80);
+      assert.ok(
+        queryCalls.some((url) =>
+          url.endsWith(
+            '/fal-ai/nano-banana-2/requests/' + successRemoteId + '/status'
+          )
+        )
+      );
+      assert.ok(
+        queryCalls.some((url) =>
+          url.endsWith('/fal-ai/nano-banana-2/requests/' + successRemoteId)
+        )
+      );
+      const failed = await reconcilePhotoEditTask(failedTask);
+      assert.equal(failed.status, 'failed');
+      assert.equal(await getBalance(userId), sdkBalance - 50);
+      await reconcilePhotoEditTask(failed);
+      assert.equal(await getBalance(userId), sdkBalance - 50);
+    } finally {
+      globalThis.fetch = submitMock;
+    }
 
     const noImageBg = await post({
       requestId: 'request-rmbg-no-image-0001',

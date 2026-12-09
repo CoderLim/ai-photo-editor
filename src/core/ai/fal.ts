@@ -389,7 +389,7 @@ export class FalProvider implements AIProvider {
       taskInfo: {
         images,
         videos,
-        status: statusData.status,
+        status: rawStatus,
         errorCode: '',
         errorMessage: '',
         createTime: new Date(),

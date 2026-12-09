@@ -1,7 +1,10 @@
 import {
   createRegistry,
   quoteCredits,
+  type FieldValue,
+  type ModelDefinition,
   type PricingRule,
+  type WorkflowSpec,
 } from '@/sdk/ai-generator/core';
 import {
   GPT_IMAGE_ASPECT_RATIOS,
@@ -13,9 +16,42 @@ import {
   GPT_IMAGE_RESOLUTIONS,
   gptImage26,
 } from '@/sdk/ai-generator/models/gpt-image';
+import { nanoBanana2 } from '@/sdk/ai-generator/models/nano-banana';
 
-/** Host allowlist: a catalog entry alone never enables paid generation. */
-export const PHOTO_GENERATOR_REGISTRY = createRegistry([gptImage26]);
+/** Site profile: existing task persistence supports a single PNG only. */
+const nanoPhotoProfile: ModelDefinition = {
+  ...nanoBanana2,
+  workflows: Object.fromEntries(
+    Object.entries(nanoBanana2.workflows).map(
+      ([name, spec]): [string, WorkflowSpec] => {
+        const { outputCount, outputFormat, ...fields } = spec.fields;
+        return [
+          name,
+          {
+            ...spec,
+            fields,
+            slots:
+              name === 'image-to-image'
+                ? {
+                    referenceImages: {
+                      ...nanoBanana2.workflows['image-to-image'].slots
+                        .referenceImages,
+                      max: GPT_IMAGE_MAX_REFERENCES,
+                      maxBytes: 10 * 1024 * 1024,
+                    },
+                  }
+                : {},
+          },
+        ];
+      }
+    )
+  ),
+};
+/** Only models with a verified mapping and site tariff enter this allowlist. */
+export const PHOTO_GENERATOR_REGISTRY = createRegistry([
+  gptImage26,
+  nanoPhotoProfile,
+]);
 export const PHOTO_GENERATOR_DEFAULT_MODEL_ID = gptImage26.id;
 
 /**
@@ -257,6 +293,33 @@ export function photoEditCharge(
       resolution: resolvedResolution,
     }),
   };
+}
+
+export const PHOTO_GENERATOR_PRICING_VERSION = 'photo-generator-v1';
+export const NANO_BANANA_MODEL_ID = nanoBanana2.id;
+export function supportsPhotoModelSelection(tool: string): boolean {
+  return tool === 'general' || tool === 'image-to-image';
+}
+
+/** Site tariff: one PNG; no web search or additional generation rounds. */
+const NANO_PRICING: PricingRule = {
+  kind: 'matrix',
+  fields: ['resolution'],
+  rows: [
+    { values: ['1k'], credits: 20 },
+    { values: ['2k'], credits: 30 },
+    { values: ['4k'], credits: 40 },
+  ],
+};
+
+export function quotePhotoGenerator(
+  modelId: string,
+  params: Readonly<Record<string, FieldValue>>
+): number {
+  PHOTO_GENERATOR_REGISTRY.get(modelId);
+  if (modelId === NANO_BANANA_MODEL_ID)
+    return quoteCredits(NANO_PRICING, params);
+  return photoEditCharge(params.quality, params.resolution).credits;
 }
 
 export type ToolConfig = {

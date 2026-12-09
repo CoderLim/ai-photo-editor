@@ -6,7 +6,6 @@ import {
 import {
   isPhotoEditQuality,
   isPhotoResolution,
-  PHOTO_GENERATOR_DEFAULT_MODEL_ID,
   PHOTO_GENERATOR_REGISTRY,
   PHOTO_IMAGE_SIZES,
 } from '@/modules/photo-editor/config';
@@ -52,8 +51,46 @@ const FIELD_RENDERERS = {
   quality: QualityField,
   aspectRatio: AspectRatioField,
 };
-const model = PHOTO_GENERATOR_REGISTRY.get(PHOTO_GENERATOR_DEFAULT_MODEL_ID);
 
+function ChoiceField({
+  field,
+  value,
+  options,
+  disabled,
+  onChange,
+}: FieldRendererProps) {
+  return (
+    <div>
+      <p className="mb-2 text-sm font-semibold text-slate-800">{field.label}</p>
+      <div
+        role="group"
+        aria-label={field.label}
+        className="flex flex-wrap gap-1.5"
+      >
+        {options.map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            disabled={disabled}
+            aria-pressed={value === option.value}
+            className={
+              value === option.value
+                ? 'rounded-md border border-blue-500 bg-blue-50 px-2.5 py-2 text-xs font-medium text-blue-700'
+                : 'rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 hover:border-blue-200'
+            }
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+const NANO_FIELD_RENDERERS = {
+  resolution: ChoiceField,
+  aspectRatio: ChoiceField,
+};
 type EditSettings = Pick<
   ReturnType<typeof usePhotoEditSession>,
   | 'resolution'
@@ -63,6 +100,11 @@ type EditSettings = Pick<
   | 'changeResolution'
   | 'changeQuality'
   | 'changeImageSize'
+  | 'modelId'
+  | 'modelSelectionEnabled'
+  | 'generatorParams'
+  | 'changeModel'
+  | 'changeGeneratorParam'
 >;
 
 /** Render the live editor's settings from the SDK schema, without replacing
@@ -75,31 +117,35 @@ export function PhotoGeneratorSettings({
   edit: EditSettings;
   workflow?: 'image-to-image' | 'text-to-image';
 }) {
-  const ratio = PHOTO_IMAGE_SIZES.find((item) => item.id === edit.imageSize);
-  if (!ratio) throw new Error('Unsupported photo image size');
+  const model = PHOTO_GENERATOR_REGISTRY.get(edit.modelId);
+  const isGPT = model.family === 'gpt-image';
   return (
-    <GeneratorFields
-      state={{
-        workflow,
-        params: {
-          quality: edit.quality,
-          resolution: edit.resolution,
-          aspectRatio: ratio.label,
-        },
-      }}
-      model={model}
-      disabled={edit.loading}
-      fieldRenderers={FIELD_RENDERERS}
-      onChange={(name, value) => {
-        if (name === 'quality' && isPhotoEditQuality(value))
-          edit.changeQuality(value);
-        if (name === 'resolution' && isPhotoResolution(value))
-          edit.changeResolution(value);
-        if (name === 'aspectRatio') {
-          const size = PHOTO_IMAGE_SIZES.find((item) => item.label === value);
-          if (size) edit.changeImageSize(size.id);
-        }
-      }}
-    />
+    <>
+      {edit.modelSelectionEnabled && (
+        <label className="block text-sm font-semibold text-slate-800">
+          Model
+          <select
+            aria-label="Model"
+            className="mt-2 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"
+            value={model.id}
+            disabled={edit.loading}
+            onChange={(event) => edit.changeModel(event.currentTarget.value)}
+          >
+            {PHOTO_GENERATOR_REGISTRY.list().map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <GeneratorFields
+        state={{ workflow, params: edit.generatorParams }}
+        model={model}
+        disabled={edit.loading}
+        fieldRenderers={isGPT ? FIELD_RENDERERS : NANO_FIELD_RENDERERS}
+        onChange={edit.changeGeneratorParam}
+      />
+    </>
   );
 }

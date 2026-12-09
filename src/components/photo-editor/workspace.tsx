@@ -108,10 +108,11 @@ export function PhotoEditorWorkspace() {
   const canPrecision =
     !isT2i &&
     PRECISION_EDIT_UI_ENABLED &&
+    edit.modelId === 'gpt-image-2.6' &&
     Boolean(edit.preview && !edit.result);
 
   function switchMode(next: WorkspaceMode) {
-    if (next === mode) return;
+    if (next === mode || edit.loading) return;
     setMode(next);
     edit.resetMedia();
     setPrecision(false);

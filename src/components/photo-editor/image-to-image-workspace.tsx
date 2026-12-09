@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Download, LoaderCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { PHOTO_EDIT_MODEL_LABEL } from '@/modules/photo-editor/config';
 import { downloadPhotoResult } from '@/lib/download';
 import { CreditGateDialog } from '@/components/photo-editor/credit-gate-dialog';
 import { GenerateError } from '@/components/photo-editor/generate-error';
@@ -103,7 +102,7 @@ export function ImageToImageWorkspace() {
                 : edit.creditBalance !== null
                   ? String(edit.creditBalance) + ' credits available · '
                   : ''}
-              {PHOTO_EDIT_MODEL_LABEL} · {edit.selectedQuality.label}
+              {edit.modelName} · {edit.selectedQuality.label}
             </p>
           </div>
         </div>

@@ -94,13 +94,14 @@ async function seedPendingEdit(params: {
   id: string;
   taskId?: string | null;
   provider?: string;
+  model?: string;
 }) {
   const task = await createTask({
     id: params.id,
     userId: params.userId,
     mediaType: 'image',
     provider: params.provider || 'replicate',
-    model: 'openai/gpt-image-2.6-flare',
+    model: params.model || 'openai/gpt-image-2.6-flare',
     prompt: 'Change the background',
     costCredits: 10,
     options: { imageUrl: 'https://cdn.example/a.jpg', tool: 'general' },
@@ -468,7 +469,7 @@ test('throwOnError rethrows transient poll errors for webhook callers', async ()
   assert.equal((await findTask(pending.id))!.status, AITaskStatus.PENDING);
 });
 
-test('Fal webhook signature verifies with JWKS key', async () => {
+test('Fal webhook signature verifies and settles a Nano Banana SDK task', async () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   setFalJwksForTests([publicKey]);
 
@@ -478,6 +479,7 @@ test('Fal webhook signature verifies with JWKS key', async () => {
     id: 'edit_webhook_fal',
     taskId: null,
     provider: 'fal',
+    model: 'fal-ai/nano-banana-2/edit',
   });
 
   const body = {
@@ -511,7 +513,27 @@ test('Fal webhook signature verifies with JWKS key', async () => {
     deps: { persistOutput: async (url) => url + '?fal=1' },
   });
   assert.equal(result.status, AITaskStatus.SUCCESS);
-  assert.equal((await findTask(pending.id))!.taskId, 'fal_req_1');
+  const stored = (await findTask(pending.id))!;
+  assert.equal(stored.taskId, 'fal_req_1');
+  assert.equal(stored.model, 'fal-ai/nano-banana-2/edit');
+  assert.equal(
+    JSON.parse(stored.taskResult || '{}').images[0].imageUrl,
+    'https://cdn.example/fal.png?fal=1'
+  );
+  assert.equal(await getBalance('wh-fal'), 10);
+  await handlePhotoEditWebhook({
+    provider: 'fal',
+    jobId: pending.id,
+    sig,
+    rawBody,
+    headers,
+    deps: {
+      persistOutput: async () => {
+        throw new Error('must not persist twice');
+      },
+    },
+  });
+  assert.equal(await getBalance('wh-fal'), 10);
 });
 
 test('updateTask failure refunds atomically with status change', async () => {
