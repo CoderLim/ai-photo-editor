@@ -290,6 +290,18 @@ function HomePage() {
           </div>
         </section>
 
+        <section
+          aria-label="Image models"
+          className="mx-auto max-w-6xl px-4 pt-8 sm:px-6"
+        >
+          <Link
+            href="/model/nano-banana-3"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:underline"
+          >
+            Explore Nano Banana 3 (model guide){' '}
+            <ArrowRight className="size-4" />
+          </Link>
+        </section>
         <CoreBenefits />
         <section id="features" className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
           <p className="mb-3 text-xs font-semibold tracking-widest text-blue-600 uppercase">
