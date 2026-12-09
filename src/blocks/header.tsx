@@ -17,6 +17,10 @@ export function Header() {
         { href: '/photo-text-editor', label: 'Photo Text Editor' },
       ],
     },
+    {
+      label: 'Model',
+      children: [{ href: '/model/nano-banana-3', label: 'Nano Banana 3' }],
+    },
     { href: '/ai-photo-prompts', label: 'AI Photo Prompts' },
     { href: '/pricing', label: m['landing.nav.pricing']() },
     { href: '/blog', label: m['landing.nav.blog']() },
