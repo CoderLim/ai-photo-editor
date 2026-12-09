@@ -11,7 +11,6 @@ import { toast } from 'sonner';
 
 import { downloadPhotoResult } from '@/lib/download';
 import { cn } from '@/lib/utils';
-import { AspectRatioSelector } from '@/components/photo-editor/aspect-ratio-selector';
 import { CreditGateDialog } from '@/components/photo-editor/credit-gate-dialog';
 import { GenerateError } from '@/components/photo-editor/generate-error';
 import { ImageUploadField } from '@/components/photo-editor/image-upload-field';
@@ -20,9 +19,8 @@ import {
   type MaskBrushHandle,
   type MaskBrushState,
 } from '@/components/photo-editor/mask-brush-canvas';
+import { PhotoGeneratorSettings } from '@/components/photo-editor/photo-generator-settings';
 import { PromptField } from '@/components/photo-editor/prompt-field';
-import { QualitySelector } from '@/components/photo-editor/quality-selector';
-import { ResolutionSelector } from '@/components/photo-editor/resolution-selector';
 import { usePhotoEditSession } from '@/components/photo-editor/use-photo-edit-session';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -246,20 +244,9 @@ export function PhotoEditorWorkspace() {
                 ) : undefined
               }
             />
-            <ResolutionSelector
-              value={edit.resolution}
-              disabled={edit.loading}
-              onChange={edit.changeResolution}
-            />
-            <AspectRatioSelector
-              value={edit.imageSize}
-              disabled={edit.loading}
-              onChange={edit.changeImageSize}
-            />
-            <QualitySelector
-              value={edit.quality}
-              disabled={edit.loading}
-              onChange={edit.changeQuality}
+            <PhotoGeneratorSettings
+              edit={edit}
+              workflow={isT2i ? 'text-to-image' : 'image-to-image'}
             />
           </div>
           <div className="shrink-0 border-t border-slate-100 pt-3.5">

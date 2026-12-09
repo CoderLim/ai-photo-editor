@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  GPT_IMAGE_MAX_IMAGE_BYTES,
+  IMAGE_MIME_TYPES,
+} from '@/sdk/ai-generator/models/gpt-image';
 import { toast } from 'sonner';
 
 import { authClient, useSession } from '@/core/auth/client';
@@ -34,8 +38,8 @@ type Draft = {
   quality?: PhotoEditQuality;
 };
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_BYTES = 10 * 1024 * 1024;
+const ACCEPTED_TYPES: readonly string[] = IMAGE_MIME_TYPES;
+const MAX_BYTES = GPT_IMAGE_MAX_IMAGE_BYTES;
 
 /** Decode the result URL before we flip the UI off "loading" / onto Edited. */
 function preloadImage(url: string, timeoutMs = 20_000): Promise<void> {

@@ -1,3 +1,23 @@
+import {
+  createRegistry,
+  quoteCredits,
+  type PricingRule,
+} from '@/sdk/ai-generator/core';
+import {
+  GPT_IMAGE_ASPECT_RATIOS,
+  GPT_IMAGE_DEFAULT_ASPECT_RATIO,
+  GPT_IMAGE_DEFAULT_QUALITY,
+  GPT_IMAGE_DEFAULT_RESOLUTION,
+  GPT_IMAGE_MAX_REFERENCES,
+  GPT_IMAGE_QUALITIES,
+  GPT_IMAGE_RESOLUTIONS,
+  gptImage26,
+} from '@/sdk/ai-generator/models/gpt-image';
+
+/** Host allowlist: a catalog entry alone never enables paid generation. */
+export const PHOTO_GENERATOR_REGISTRY = createRegistry([gptImage26]);
+export const PHOTO_GENERATOR_DEFAULT_MODEL_ID = gptImage26.id;
+
 /**
  * Credits for one GPT Image 2.6 edit.
  *
@@ -18,60 +38,51 @@
  * Pricing packs stay 200 / 500 / 1200 credits. `image_size: auto` keeps the
  * source aspect ratio; the table assumes a ~1024px output.
  */
-export const PHOTO_EDIT_QUALITIES = [
-  {
-    id: 'low',
-    label: 'Low',
-    credits: 6,
-    description: 'Fast, cheap previews while you iterate on the prompt.',
-  },
-  {
-    id: 'medium',
-    label: 'Medium',
-    credits: 10,
-    description: 'Everyday edits with a balanced cost.',
-  },
-  {
-    id: 'high',
-    label: 'High',
-    credits: 13,
-    description: 'Sharper detail for portraits and product shots.',
-  },
-  {
-    id: 'xhigh',
-    label: 'Extra high',
-    credits: 22,
-    description: 'Fine text and complex scenes.',
-  },
-  {
-    id: 'max',
-    label: 'Max',
-    credits: 50,
-    description: 'Highest fidelity finals. Slowest and most expensive.',
-  },
-] as const;
+// Customer prices belong to this site, not to the SDK model catalog.
+const QUALITY_CREDITS = {
+  low: 6,
+  medium: 10,
+  high: 13,
+  xhigh: 22,
+  max: 50,
+} as const;
+export const PHOTO_EDIT_QUALITIES = GPT_IMAGE_QUALITIES.map((option) => ({
+  ...option,
+  credits: QUALITY_CREDITS[option.id],
+}));
 
 export type PhotoEditQuality = (typeof PHOTO_EDIT_QUALITIES)[number]['id'];
 
-export const DEFAULT_PHOTO_EDIT_QUALITY: PhotoEditQuality = 'medium';
+export const DEFAULT_PHOTO_EDIT_QUALITY: PhotoEditQuality =
+  GPT_IMAGE_DEFAULT_QUALITY;
 
 /**
  * Fal GPT Image 2.6 `image_size` presets (named enums only — no 3:2 / 2:3).
  * Homepage Photo Editor / Text to Image and Image to Image share these.
  * Default `auto` keeps the source aspect (edit) or lets the model pick (t2i).
  */
-export const PHOTO_IMAGE_SIZES = [
-  { id: 'auto', label: 'auto', icon: 'landscape' },
-  { id: 'square', label: '1:1', icon: 'square' },
-  { id: 'landscape_4_3', label: '4:3', icon: 'landscape_4_3' },
-  { id: 'portrait_4_3', label: '3:4', icon: 'portrait_4_3' },
-  { id: 'landscape_16_9', label: '16:9', icon: 'landscape_16_9' },
-  { id: 'portrait_16_9', label: '9:16', icon: 'portrait_16_9' },
-] as const;
+// Compatibility mapping: the current API and saved tasks use Fal preset names.
+// SDK model definitions use canonical aspect ratios shared across providers.
+const LEGACY_ASPECTS = {
+  auto: { id: 'auto', icon: 'landscape' },
+  '1:1': { id: 'square', icon: 'square' },
+  '4:3': { id: 'landscape_4_3', icon: 'landscape_4_3' },
+  '3:4': { id: 'portrait_4_3', icon: 'portrait_4_3' },
+  '16:9': { id: 'landscape_16_9', icon: 'landscape_16_9' },
+  '9:16': { id: 'portrait_16_9', icon: 'portrait_16_9' },
+} as const satisfies Record<
+  (typeof GPT_IMAGE_ASPECT_RATIOS)[number],
+  { id: string; icon: string }
+>;
+export const PHOTO_IMAGE_SIZES = GPT_IMAGE_ASPECT_RATIOS.map((label) => ({
+  ...LEGACY_ASPECTS[label],
+  label,
+}));
 
 export type PhotoImageSize = (typeof PHOTO_IMAGE_SIZES)[number]['id'];
 
-export const DEFAULT_PHOTO_IMAGE_SIZE: PhotoImageSize = 'auto';
+export const DEFAULT_PHOTO_IMAGE_SIZE: PhotoImageSize =
+  LEGACY_ASPECTS[GPT_IMAGE_DEFAULT_ASPECT_RATIO].id;
 
 export function isPhotoImageSize(value: unknown): value is PhotoImageSize {
   return (
@@ -103,15 +114,26 @@ export function photoImageSize(value: unknown): PhotoImageSize {
  * Credit multipliers follow Fal token cost (~2× at 2K, ~3.3× at 4K square) with
  * headroom for reference-image input on edits: 1 / 2 / 4.
  */
-export const PHOTO_RESOLUTIONS = [
-  { id: '1k', label: '1K', creditMultiplier: 1 },
-  { id: '2k', label: '2K', creditMultiplier: 2 },
-  { id: '4k', label: '4K', creditMultiplier: 4 },
-] as const;
+const RESOLUTION_MULTIPLIERS = { '1k': 1, '2k': 2, '4k': 4 } as const;
+export const PHOTO_RESOLUTIONS = GPT_IMAGE_RESOLUTIONS.map((option) => ({
+  ...option,
+  creditMultiplier: RESOLUTION_MULTIPLIERS[option.id],
+}));
+const PHOTO_PRICING: PricingRule = {
+  kind: 'matrix',
+  fields: ['quality', 'resolution'],
+  rows: PHOTO_EDIT_QUALITIES.flatMap((quality) =>
+    PHOTO_RESOLUTIONS.map((resolution) => ({
+      values: [quality.id, resolution.id],
+      credits: quality.credits * resolution.creditMultiplier,
+    }))
+  ),
+};
 
 export type PhotoResolution = (typeof PHOTO_RESOLUTIONS)[number]['id'];
 
-export const DEFAULT_PHOTO_RESOLUTION: PhotoResolution = '1k';
+export const DEFAULT_PHOTO_RESOLUTION: PhotoResolution =
+  GPT_IMAGE_DEFAULT_RESOLUTION;
 
 /** Concrete pixels for 2K/4K. 1K keeps Fal named presets / `auto`. */
 const RESOLUTION_PIXELS: Record<
@@ -170,7 +192,7 @@ export const EDIT_CREDITS = PHOTO_EDIT_QUALITIES.find(
 export const REPLICATE_EDIT_MODEL = 'openai/gpt-image-2.6-flare';
 export const FAL_EDIT_MODEL = 'openai/gpt-image-2.6/flare/edit';
 /** Max source photos per edit (GPT Image accepts up to 16; keep UI modest). */
-export const MAX_PHOTO_INPUT_IMAGES = 8;
+export const MAX_PHOTO_INPUT_IMAGES = GPT_IMAGE_MAX_REFERENCES;
 /** Homepage text-to-image (no source photo). Same Flare family / quality table as edit. */
 export const FAL_TEXT_TO_IMAGE_MODEL =
   'openai/gpt-image-2.6/flare/text-to-image';
@@ -179,7 +201,7 @@ export const FAL_BACKGROUND_REMOVAL_MODEL = 'fal-ai/bria/background/remove';
 /** Fixed server-side cost (model charges about $0.018 per unprompted image). */
 export const BACKGROUND_REMOVAL_CREDITS = 4;
 /** Public display name for the underlying image model (compliance / UI). */
-export const PHOTO_EDIT_MODEL_LABEL = 'GPT Image 2.6';
+export const PHOTO_EDIT_MODEL_LABEL = gptImage26.name;
 
 /**
  * After this age, pending/processing photo edits are forced to failed (credits
@@ -227,14 +249,13 @@ export function photoEditCharge(
 } {
   if (!isPhotoEditQuality(quality)) throw new PhotoEditQualityError();
   const resolvedResolution = photoResolution(resolution);
-  const option = PHOTO_EDIT_QUALITIES.find((item) => item.id === quality)!;
-  const multiplier = PHOTO_RESOLUTIONS.find(
-    (item) => item.id === resolvedResolution
-  )!.creditMultiplier;
   return {
     quality,
     resolution: resolvedResolution,
-    credits: option.credits * multiplier,
+    credits: quoteCredits(PHOTO_PRICING, {
+      quality,
+      resolution: resolvedResolution,
+    }),
   };
 }
 
