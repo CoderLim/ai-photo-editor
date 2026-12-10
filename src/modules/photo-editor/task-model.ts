@@ -7,6 +7,8 @@ const MODEL_NAMES: Readonly<Record<string, string>> = {
   'openai/gpt-image-2.6/flare/edit': 'GPT Image 2.6',
   'openai/gpt-image-2.6/flare/text-to-image': 'GPT Image 2.6',
   'openai/gpt-image-2.6-flare': 'GPT Image 2.6',
+  'google/nano-banana-3': 'Nano Banana 3',
+  'google/nano-banana-3/edit': 'Nano Banana 3',
   'google/nano-banana-2.1': 'Nano Banana 2.1',
   'google/nano-banana-2.1/edit': 'Nano Banana 2.1',
   'fal-ai/nano-banana-2': 'Nano Banana 2',

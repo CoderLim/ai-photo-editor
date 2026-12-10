@@ -115,6 +115,9 @@ const MODEL_SELECTOR_CLASSES: ModelSelectorClasses = {
   activeVariant: 'bg-blue-50 text-blue-700',
   description: 'text-[11px] font-normal leading-relaxed text-slate-500',
   hint: 'text-[10px] font-medium text-blue-600',
+  variantTitle: 'flex flex-wrap items-center gap-1.5',
+  badge:
+    'inline-flex shrink-0 items-center rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-blue-700',
   icon: 'inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-white ring-1 ring-slate-200 text-[10px] font-semibold text-slate-700',
 };
 

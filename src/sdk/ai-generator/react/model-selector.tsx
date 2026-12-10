@@ -19,6 +19,8 @@ export type ModelSelectorClasses = Partial<
     | 'activeVariant'
     | 'description'
     | 'hint'
+    | 'badge'
+    | 'variantTitle'
     | 'icon',
     string
   >
@@ -139,6 +141,9 @@ export function ModelSelector({
         <span id={id + '-value'} className={classes.triggerName}>
           {selected?.name ?? 'Select a model'}
         </span>
+        {selected?.badge && (
+          <span className={classes.badge}>{selected.badge}</span>
+        )}
         <span className={classes.indicator} aria-hidden="true">
           {visible ? '⌃' : '⌄'}
         </span>
@@ -196,9 +201,14 @@ export function ModelSelector({
                   aria-pressed={value === model.id}
                   onClick={() => choose(model.id)}
                 >
-                  <span>
-                    {model.name}
-                    {value === model.id ? ' ✓' : ''}
+                  <span className={classes.variantTitle}>
+                    <span>
+                      {model.name}
+                      {value === model.id ? ' ✓' : ''}
+                    </span>
+                    {model.badge && (
+                      <span className={classes.badge}>{model.badge}</span>
+                    )}
                   </span>
                   {model.description && (
                     <span className={classes.description}>
@@ -206,7 +216,8 @@ export function ModelSelector({
                     </span>
                   )}
                   {active.models.length > 1 &&
-                    model.id === active.defaultModelId && (
+                    model.id === active.defaultModelId &&
+                    !model.badge && (
                       <span className={classes.hint}>Default</span>
                     )}
                 </button>

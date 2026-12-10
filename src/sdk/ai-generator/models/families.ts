@@ -13,6 +13,6 @@ export const imageModelFamilies = [
     name: 'Nano Banana',
     icon: 'nano-banana',
     order: 20,
-    defaultModelId: 'nano-banana-2.1',
+    defaultModelId: 'nano-banana-3',
   },
 ] as const satisfies readonly ModelFamilyDefinition[];

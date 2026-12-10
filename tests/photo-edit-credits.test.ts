@@ -821,9 +821,15 @@ test('edit API charges the server quality price and ignores client amounts', asy
     }
 
     // Newly integrated variants use their own endpoint and server tariff.
-    await grant({ userId, credits: 150, description: 'Variant integration' });
+    await grant({ userId, credits: 250, description: 'Variant integration' });
     let variantBalance = await getBalance(userId);
     for (const variant of [
+      {
+        modelId: 'nano-banana-3',
+        endpoint: 'google/nano-banana-3',
+        resolution: '1k',
+        credits: 10,
+      },
       {
         modelId: 'nano-banana-2.1',
         endpoint: 'google/nano-banana-2.1',
@@ -908,6 +914,7 @@ test('edit API charges the server quality price and ignores client amounts', asy
       'Nano Banana 2',
       'Nano Banana 2.1',
       'Nano Banana Pro',
+      'Nano Banana 3',
       'BRIA Background Removal',
     ]) {
       assert.ok(historyNames.has(name), 'History includes ' + name);

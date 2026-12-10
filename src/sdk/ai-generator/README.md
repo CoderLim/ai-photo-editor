@@ -56,7 +56,7 @@ outside the SDK.
 
 The homepage and Image to Image page now use the headless hook and
 GeneratorFields with host renderers. The host allowlist in
-`src/modules/photo-editor/config.ts` exposes GPT Image 2.6 and Nano Banana 2, 2.1 and Pro.
+`src/modules/photo-editor/config.ts` exposes GPT Image 2.6 and Nano Banana 3, 2.1, 2 and Pro.
 Specialized tool pages keep their existing model and API contract.
 
 - SDK `./server` provides a validated binding registry (mapping, not network
@@ -77,7 +77,7 @@ Specialized tool pages keep their existing model and API contract.
 - Nano Banana site profile deliberately limits outputs to a single PNG and
   eight input photos (10 MB per photo, same upload UI). No mask, web search,
   alternate formats or multi-output billing. Site price is 20/30/40 credits
-  for 1K/2K/4K respectively; 2.1 uses 10/15/35 credits with minimal thinking, Pro uses 40/40/80. These are provisional site tariffs, not guaranteed upstream costs. Review before production deployment. GPT pricing is unchanged.
+  for 1K/2K/4K respectively; 2.1 uses 10/15/35 credits with minimal thinking, Pro uses 40/40/80. Nano Banana 3 uses 10/15/35 with minimal thinking and both search options off. The initial site profile does not expose 8K, layered SVG, masks or layer decomposition. These are provisional site tariffs, not guaranteed upstream costs. Review before production deployment. GPT pricing is unchanged.
 
 A new model requires a verified capability profile, a site tariff, bindings
 for every offered workflow, appropriate field renderers, and tests. Do not

@@ -15,6 +15,7 @@ import { createRegistry } from '../src/sdk/ai-generator/core';
 import {
   gptImage26,
   nanoBanana2,
+  nanoBanana3,
   nanoBanana21,
   nanoBananaPro,
 } from '../src/sdk/ai-generator/models';
@@ -24,7 +25,13 @@ const gpt = createRegistry([gptImage26]).get(gptImage26.id);
 test('site registry enables only supported single-output model profiles', () => {
   assert.deepEqual(
     PHOTO_GENERATOR_REGISTRY.list().map((model) => model.id),
-    [gptImage26.id, nanoBanana2.id, nanoBanana21.id, nanoBananaPro.id]
+    [
+      gptImage26.id,
+      nanoBanana2.id,
+      nanoBanana21.id,
+      nanoBananaPro.id,
+      nanoBanana3.id,
+    ]
   );
   const nano = PHOTO_GENERATOR_REGISTRY.get(nanoBanana2.id);
   const spec = nano.workflows['image-to-image'];
@@ -238,6 +245,11 @@ test('every enabled model variant maps both workflows to an explicit Fal endpoin
     await import('../src/modules/photo-editor/generator-binding');
   const variants = [
     {
+      id: nanoBanana3.id,
+      endpoint: 'google/nano-banana-3',
+      prices: [10, 15, 35],
+    },
+    {
       id: nanoBanana21.id,
       endpoint: 'google/nano-banana-2.1',
       prices: [10, 15, 35],
@@ -275,7 +287,7 @@ test('every enabled model variant maps both workflows to an explicit Fal endpoin
         assert.equal(prepared.providerRequest.options.num_images, 1);
         assert.equal(prepared.providerRequest.options.output_format, 'png');
         assert.equal(prepared.providerRequest.options.limit_generations, true);
-        if (variant.id === nanoBanana21.id) {
+        if (variant.id === nanoBanana21.id || variant.id === nanoBanana3.id) {
           assert.equal(
             prepared.providerRequest.options.thinking_level,
             'minimal'
@@ -290,7 +302,11 @@ test('every enabled model variant maps both workflows to an explicit Fal endpoin
   }
   assert.equal(
     PHOTO_GENERATOR_REGISTRY.listFamilies()[1].defaultModelId,
-    nanoBanana21.id
+    nanoBanana3.id
+  );
+  assert.deepEqual(
+    PHOTO_GENERATOR_REGISTRY.listFamilies()[1].models.map((model) => model.id),
+    [nanoBanana3.id, nanoBanana21.id, nanoBanana2.id, nanoBananaPro.id]
   );
 });
 
@@ -301,6 +317,8 @@ test('generation history labels persisted endpoints, including historical models
     ['openai/gpt-image-2.6/flare/edit', 'GPT Image 2.6'],
     ['openai/gpt-image-2.6/flare/text-to-image', 'GPT Image 2.6'],
     ['openai/gpt-image-2.6-flare', 'GPT Image 2.6'],
+    ['google/nano-banana-3', 'Nano Banana 3'],
+    ['google/nano-banana-3/edit', 'Nano Banana 3'],
     ['google/nano-banana-2.1', 'Nano Banana 2.1'],
     ['google/nano-banana-2.1/edit', 'Nano Banana 2.1'],
     ['fal-ai/nano-banana-2/edit', 'Nano Banana 2'],

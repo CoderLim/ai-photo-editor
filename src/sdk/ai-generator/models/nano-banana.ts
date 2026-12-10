@@ -94,3 +94,15 @@ export const nanoBananaPro = {
   description: 'Pro image generation and complex edits',
   order: 30,
 } satisfies ModelDefinition;
+
+// Fal supports 8K and additional editing features. This initial raster profile
+// intentionally retains 1K–4K and the existing single-output host constraints.
+// API: https://fal.ai/models/google/nano-banana-3/edit/api
+export const nanoBanana3 = {
+  ...nanoBanana2,
+  id: 'nano-banana-3',
+  name: 'Nano Banana 3',
+  description: 'Latest model for precise image editing and generation',
+  badge: 'New',
+  order: 0,
+} satisfies ModelDefinition;

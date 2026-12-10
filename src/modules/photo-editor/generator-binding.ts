@@ -12,6 +12,7 @@ import {
   FAL_TEXT_TO_IMAGE_MODEL,
   isPhotoEditQuality,
   isPhotoResolution,
+  NANO_BANANA_3_MODEL_ID,
   NANO_BANANA_21_MODEL_ID,
   NANO_BANANA_MODEL_ID,
   NANO_BANANA_PRO_MODEL_ID,
@@ -65,6 +66,7 @@ const bindings = createBindingRegistry(PHOTO_GENERATOR_REGISTRY, [
   ...[
     { modelId: NANO_BANANA_MODEL_ID, endpoint: NANO_BANANA_FAL_MODEL },
     { modelId: NANO_BANANA_21_MODEL_ID, endpoint: 'google/nano-banana-2.1' },
+    { modelId: NANO_BANANA_3_MODEL_ID, endpoint: 'google/nano-banana-3' },
     { modelId: NANO_BANANA_PRO_MODEL_ID, endpoint: 'fal-ai/nano-banana-pro' },
   ].flatMap(({ modelId, endpoint }) =>
     workflows.map((workflow) => ({
@@ -83,6 +85,13 @@ const bindings = createBindingRegistry(PHOTO_GENERATOR_REGISTRY, [
             limit_generations: true,
             ...(modelId === NANO_BANANA_21_MODEL_ID
               ? { thinking_level: 'minimal', enable_web_search: false }
+              : {}),
+            ...(modelId === NANO_BANANA_3_MODEL_ID
+              ? {
+                  thinking_level: 'minimal',
+                  enable_web_search: false,
+                  enable_image_search: false,
+                }
               : {}),
             ...(modelId === NANO_BANANA_PRO_MODEL_ID
               ? { enable_web_search: false }

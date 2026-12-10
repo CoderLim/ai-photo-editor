@@ -19,6 +19,7 @@ import {
   gptImage26,
   imageModelFamilies,
   nanoBanana2,
+  nanoBanana3,
   nanoBanana21,
   nanoBananaPro,
 } from './models';
@@ -308,7 +309,7 @@ test('React parameter renderer changes with model, supports host renderer inject
 
 test('family registry groups explicitly, sorts and resolves default variants', () => {
   const catalog = createRegistry(
-    [nanoBananaPro, nanoBanana2, gptImage26, nanoBanana21],
+    [nanoBananaPro, nanoBanana2, gptImage26, nanoBanana21, nanoBanana3],
     imageModelFamilies
   );
   const groups = catalog.listFamilies({
@@ -321,9 +322,9 @@ test('family registry groups explicitly, sorts and resolves default variants', (
   );
   assert.deepEqual(
     groups[1].models.map((model) => model.id),
-    ['nano-banana-2.1', 'nano-banana-2', 'nano-banana-pro']
+    ['nano-banana-3', 'nano-banana-2.1', 'nano-banana-2', 'nano-banana-pro']
   );
-  assert.equal(groups[1].defaultModelId, nanoBanana21.id);
+  assert.equal(groups[1].defaultModelId, nanoBanana3.id);
   assert.deepEqual(catalog.listFamilies({ mediaType: 'video' }), []);
   assert.deepEqual(catalog.listFamilies({ workflow: 'first-frame' }), []);
   // An unavailable preferred model or entire family is never advertised.
@@ -398,4 +399,22 @@ test('controlled selector renders selected variant and disables unavailable work
   );
   assert.match(unavailable, /disabled=""/);
   assert.match(unavailable, /Select a model/);
+});
+
+test('new model badge follows the selected variant', () => {
+  const registry = createRegistry(
+    [nanoBanana3, nanoBanana21],
+    imageModelFamilies
+  );
+  const markup = (value: string) =>
+    renderToStaticMarkup(
+      createElement(ModelSelector, {
+        registry,
+        value,
+        onChange: () => {},
+        classes: { badge: 'model-badge' },
+      })
+    );
+  assert.match(markup(nanoBanana3.id), /class="model-badge">New</);
+  assert.doesNotMatch(markup(nanoBanana21.id), /class="model-badge"/);
 });

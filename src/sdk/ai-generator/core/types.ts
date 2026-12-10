@@ -48,6 +48,7 @@ export type ModelDefinition = {
   id: string;
   name: string;
   family: string;
+  badge?: string;
   description?: string;
   order?: number;
   mediaType: MediaType;

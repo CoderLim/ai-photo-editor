@@ -9,6 +9,7 @@ import {
 import {
   imageModelFamilies,
   nanoBanana2,
+  nanoBanana3,
   nanoBanana21,
   nanoBananaPro,
 } from '@/sdk/ai-generator/models';
@@ -25,7 +26,11 @@ import {
 
 /** Site profile: existing task persistence supports a single PNG only. */
 function nanoPhotoProfile(
-  model: typeof nanoBanana2 | typeof nanoBanana21 | typeof nanoBananaPro
+  model:
+    | typeof nanoBanana2
+    | typeof nanoBanana21
+    | typeof nanoBanana3
+    | typeof nanoBananaPro
 ): ModelDefinition {
   return {
     ...model,
@@ -60,7 +65,9 @@ function nanoPhotoProfile(
 export const PHOTO_GENERATOR_REGISTRY = createRegistry(
   [
     gptImage26,
-    ...[nanoBanana2, nanoBanana21, nanoBananaPro].map(nanoPhotoProfile),
+    ...[nanoBanana2, nanoBanana21, nanoBananaPro, nanoBanana3].map(
+      nanoPhotoProfile
+    ),
   ],
   imageModelFamilies
 );
@@ -310,6 +317,7 @@ export function photoEditCharge(
 export const PHOTO_GENERATOR_PRICING_VERSION = 'photo-generator-v1';
 export const NANO_BANANA_MODEL_ID = nanoBanana2.id;
 export const NANO_BANANA_21_MODEL_ID = nanoBanana21.id;
+export const NANO_BANANA_3_MODEL_ID = nanoBanana3.id;
 export const NANO_BANANA_PRO_MODEL_ID = nanoBananaPro.id;
 export function supportsPhotoModelSelection(tool: string): boolean {
   return tool === 'general' || tool === 'image-to-image';
@@ -333,6 +341,8 @@ function resolutionTariff(
 const NANO_TARIFFS = new Map<string, PricingRule>([
   [NANO_BANANA_MODEL_ID, resolutionTariff([20, 30, 40])],
   [NANO_BANANA_21_MODEL_ID, resolutionTariff([10, 15, 35])],
+  // Same Fal token rates as 2.1; provisional until real usage is measured.
+  [NANO_BANANA_3_MODEL_ID, resolutionTariff([10, 15, 35])],
   [NANO_BANANA_PRO_MODEL_ID, resolutionTariff([40, 40, 80])],
 ]);
 
