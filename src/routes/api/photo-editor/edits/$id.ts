@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { getAuth } from '@/core/auth';
 import { findTask } from '@/modules/ai-tasks/service';
 import { reconcilePhotoEditTask } from '@/modules/photo-editor/reconcile';
+import { taskModelName } from '@/modules/photo-editor/task-model';
 import { respData, respErr } from '@/lib/resp';
 
 async function GET({
@@ -42,6 +43,7 @@ async function GET({
     originalUrl: options.imageUrl || null,
     prompt: task.prompt,
     credits: task.costCredits,
+    modelName: taskModelName(task.model),
     error: typeof output.error === 'string' ? output.error : null,
   });
 }

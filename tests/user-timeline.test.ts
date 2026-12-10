@@ -87,7 +87,7 @@ for (const [id, status] of [
       userId: 'u1',
       mediaType: 'image',
       provider: 'fal',
-      model: 'flux',
+      model: id === 'a1' ? 'google/nano-banana-2.1/edit' : 'flux',
       prompt: 'p',
       status,
       costCredits: 10,
@@ -151,6 +151,11 @@ test('events from every source merge newest first', async () => {
     'signup',
   ]);
   assert.equal(kinds.filter((k) => k === 'task_created').length, 3);
+  const nanoEvents = items.filter(
+    (e) => e.detail.model === 'google/nano-banana-2.1/edit'
+  );
+  assert.equal(nanoEvents.length, 2);
+  assert.ok(nanoEvents.every((e) => e.detail.modelName === 'Nano Banana 2.1'));
   assert.equal(kinds.filter((k) => k === 'task_failed').length, 1);
   assert.equal(items.at(-1)!.detail.source, 'google');
   for (let i = 1; i < items.length; i++)

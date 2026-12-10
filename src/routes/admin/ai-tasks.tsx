@@ -39,6 +39,7 @@ interface AiTaskRow {
   mediaType: string;
   provider: string;
   model: string;
+  modelName?: string | null;
   prompt: string;
   status: TaskStatus;
   costCredits: number;
@@ -249,6 +250,14 @@ function AiTasksPage() {
       cell: (t) => t.costCredits,
     },
     {
+      header: m['admin.ai_tasks.model'](),
+      cell: (t) => (
+        <span className="text-sm font-medium break-words" title={t.model}>
+          {t.modelName || t.model || '—'}
+        </span>
+      ),
+    },
+    {
       header: m['admin.ai_tasks.provider'](),
       cell: (t) => (
         <span className="text-muted-foreground text-xs">
@@ -428,7 +437,13 @@ function AiTasksPage() {
                       {active.provider}
                     </DetailField>
                     <DetailField label={m['admin.ai_tasks.model']()}>
-                      {active.model}
+                      <span>{active.modelName || active.model}</span>
+                      {active.modelName &&
+                        active.modelName !== active.model && (
+                          <span className="text-muted-foreground block text-xs break-all">
+                            {active.model}
+                          </span>
+                        )}
                     </DetailField>
                     <DetailField label={m['admin.ai_tasks.quality']()}>
                       {active.quality || '—'}

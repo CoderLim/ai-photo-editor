@@ -19,22 +19,25 @@ export type PhotoProviderTask = 'edit' | 'remove-background' | 'text-to-image';
 
 export async function createPhotoProvider(
   provider: string,
-  task: PhotoProviderTask = 'edit'
+  task: PhotoProviderTask = 'edit',
+  boundFalEndpoint?: string
 ): Promise<{ instance: AIProvider; model: string }> {
   const configs = await getAllConfigs();
   if (provider === 'fal') {
     if (!configs.fal_api_key) throw new Error('fal API key is not configured');
     const model =
-      task === 'remove-background'
+      boundFalEndpoint ??
+      (task === 'remove-background'
         ? FAL_BACKGROUND_REMOVAL_MODEL
         : task === 'text-to-image'
           ? FAL_TEXT_TO_IMAGE_MODEL
-          : FAL_EDIT_MODEL;
+          : FAL_EDIT_MODEL);
     return {
       instance: new FalProvider({ apiKey: configs.fal_api_key }),
       model,
     };
   }
+  if (boundFalEndpoint) throw new Error('Unsupported image provider binding');
   if (task === 'remove-background')
     throw new Error('Background removal requires fal');
   if (task === 'text-to-image') throw new Error('Text-to-image requires fal');

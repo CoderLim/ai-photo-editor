@@ -1,8 +1,18 @@
 import {
   createRegistry,
   quoteCredits,
+  type FieldValue,
+  type ModelDefinition,
   type PricingRule,
+  type WorkflowSpec,
 } from '@/sdk/ai-generator/core';
+import {
+  imageModelFamilies,
+  nanoBanana2,
+  nanoBanana3,
+  nanoBanana21,
+  nanoBananaPro,
+} from '@/sdk/ai-generator/models';
 import {
   GPT_IMAGE_ASPECT_RATIOS,
   GPT_IMAGE_DEFAULT_ASPECT_RATIO,
@@ -14,8 +24,53 @@ import {
   gptImage26,
 } from '@/sdk/ai-generator/models/gpt-image';
 
-/** Host allowlist: a catalog entry alone never enables paid generation. */
-export const PHOTO_GENERATOR_REGISTRY = createRegistry([gptImage26]);
+/** Site profile: existing task persistence supports a single PNG only. */
+function nanoPhotoProfile(
+  model:
+    | typeof nanoBanana2
+    | typeof nanoBanana21
+    | typeof nanoBanana3
+    | typeof nanoBananaPro
+): ModelDefinition {
+  return {
+    ...model,
+    workflows: Object.fromEntries(
+      Object.entries(model.workflows).map(
+        ([name, spec]): [string, WorkflowSpec] => {
+          const { outputCount, outputFormat, ...fields } = spec.fields;
+          return [
+            name,
+            {
+              ...spec,
+              fields,
+              slots:
+                name === 'image-to-image'
+                  ? {
+                      referenceImages: {
+                        ...model.workflows['image-to-image'].slots
+                          .referenceImages,
+                        max: GPT_IMAGE_MAX_REFERENCES,
+                        maxBytes: 10 * 1024 * 1024,
+                      },
+                    }
+                  : {},
+            },
+          ];
+        }
+      )
+    ),
+  };
+}
+/** Only models with a verified mapping and site tariff enter this allowlist. */
+export const PHOTO_GENERATOR_REGISTRY = createRegistry(
+  [
+    gptImage26,
+    ...[nanoBanana2, nanoBanana21, nanoBananaPro, nanoBanana3].map(
+      nanoPhotoProfile
+    ),
+  ],
+  imageModelFamilies
+);
 export const PHOTO_GENERATOR_DEFAULT_MODEL_ID = gptImage26.id;
 
 /**
@@ -257,6 +312,50 @@ export function photoEditCharge(
       resolution: resolvedResolution,
     }),
   };
+}
+
+export const PHOTO_GENERATOR_PRICING_VERSION = 'photo-generator-v1';
+export const NANO_BANANA_MODEL_ID = nanoBanana2.id;
+export const NANO_BANANA_21_MODEL_ID = nanoBanana21.id;
+export const NANO_BANANA_3_MODEL_ID = nanoBanana3.id;
+export const NANO_BANANA_PRO_MODEL_ID = nanoBananaPro.id;
+export function supportsPhotoModelSelection(tool: string): boolean {
+  return tool === 'general' || tool === 'image-to-image';
+}
+
+/** Site tariff: one PNG; no web search or additional generation rounds. */
+function resolutionTariff(
+  credits: readonly [number, number, number]
+): PricingRule {
+  return {
+    kind: 'matrix',
+    fields: ['resolution'],
+    rows: ['1k', '2k', '4k'].map((resolution, index) => ({
+      values: [resolution],
+      credits: credits[index],
+    })),
+  };
+}
+// 2.1 uses token billing with minimal thinking; these are site prices, not guaranteed provider costs.
+// Pro is $0.15 for 1K/2K, $0.30 for 4K per Fal's published tariff.
+const NANO_TARIFFS = new Map<string, PricingRule>([
+  [NANO_BANANA_MODEL_ID, resolutionTariff([20, 30, 40])],
+  [NANO_BANANA_21_MODEL_ID, resolutionTariff([10, 15, 35])],
+  // Same Fal token rates as 2.1; provisional until real usage is measured.
+  [NANO_BANANA_3_MODEL_ID, resolutionTariff([10, 15, 35])],
+  [NANO_BANANA_PRO_MODEL_ID, resolutionTariff([40, 40, 80])],
+]);
+
+export function quotePhotoGenerator(
+  modelId: string,
+  params: Readonly<Record<string, FieldValue>>
+): number {
+  PHOTO_GENERATOR_REGISTRY.get(modelId);
+  const tariff = NANO_TARIFFS.get(modelId);
+  if (tariff) return quoteCredits(tariff, params);
+  if (modelId === PHOTO_GENERATOR_DEFAULT_MODEL_ID)
+    return photoEditCharge(params.quality, params.resolution).credits;
+  throw new Error('Missing model tariff');
 }
 
 export type ToolConfig = {

@@ -45,8 +45,8 @@ export function useGenerator(
       setState((previous) =>
         updateState(previous, registry.get(previous.modelId), patch)
       ),
-    selectModel: (id: string) =>
-      setState((previous) => updateState(previous, registry.get(id))),
+    selectModel: (id: string, patch?: GeneratorPatch) =>
+      setState((previous) => updateState(previous, registry.get(id), patch)),
     reset: () =>
       setState((previous) =>
         createState(registry.get(previous.modelId), previous.workflow)

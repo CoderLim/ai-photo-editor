@@ -10,6 +10,7 @@ import {
   user,
   userEvent,
 } from '@/config/db/schema';
+import { taskModelName } from '@/modules/photo-editor/task-model';
 import { respData, respErr } from '@/lib/resp';
 
 import { customTimelineSources } from '../timeline-sources';
@@ -435,6 +436,7 @@ export async function GET({ request }: AdminHandlerContext) {
       push('task_created', t.id, t.at, {
         mediaType: t.mediaType,
         model: t.model,
+        modelName: taskModelName(t.model),
         cost: t.cost,
       });
     for (const t of tasksFinished)
@@ -442,7 +444,12 @@ export async function GET({ request }: AdminHandlerContext) {
         t.status === 'success' ? 'task_succeeded' : 'task_failed',
         t.id,
         t.at,
-        { mediaType: t.mediaType, model: t.model, status: t.status }
+        {
+          mediaType: t.mediaType,
+          model: t.model,
+          modelName: taskModelName(t.model),
+          status: t.status,
+        }
       );
     for (const t of tickets)
       push(
