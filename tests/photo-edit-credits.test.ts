@@ -820,6 +820,55 @@ test('edit API charges the server quality price and ignores client amounts', asy
       globalThis.fetch = submitMock;
     }
 
+    // Newly integrated variants use their own endpoint and server tariff.
+    await grant({ userId, credits: 150, description: 'Variant integration' });
+    let variantBalance = await getBalance(userId);
+    for (const variant of [
+      {
+        modelId: 'nano-banana-2.1',
+        endpoint: 'google/nano-banana-2.1',
+        resolution: '1k',
+        credits: 10,
+      },
+      {
+        modelId: 'nano-banana-pro',
+        endpoint: 'fal-ai/nano-banana-pro',
+        resolution: '2k',
+        credits: 40,
+      },
+    ]) {
+      for (const isEdit of [true, false]) {
+        const created = await post({
+          requestId:
+            'sdk-variant-' +
+            variant.modelId.replaceAll('.', '-') +
+            (isEdit ? '-edit' : '-text'),
+          generator: {
+            ...generator,
+            modelId: variant.modelId,
+            params: { aspectRatio: '3:2', resolution: variant.resolution },
+          },
+          ...(isEdit ? {} : { imageUrl: '', uploadToken: '' }),
+        });
+        assert.equal(created.status, 200, JSON.stringify(created.payload));
+        assert.equal(created.payload.data.credits, variant.credits);
+        variantBalance -= variant.credits;
+        assert.equal(await getBalance(userId), variantBalance);
+        assert.ok(
+          calls
+            .at(-1)!
+            .url.endsWith('/' + variant.endpoint + (isEdit ? '/edit' : ''))
+        );
+        assert.equal('image_urls' in calls.at(-1)!.body, isEdit);
+        assert.equal(calls.at(-1)!.body.num_images, 1);
+        const saved = await findTask(created.payload.data.jobId);
+        assert.equal(saved?.model, variant.endpoint + (isEdit ? '/edit' : ''));
+        assert.equal(
+          JSON.parse(saved?.options || '{}').generatorModelId,
+          variant.modelId
+        );
+      }
+    }
     const noImageBg = await post({
       requestId: 'request-rmbg-no-image-0001',
       tool: 'remove-background',
@@ -828,6 +877,58 @@ test('edit API charges the server quality price and ignores client amounts', asy
     });
     assert.equal(noImageBg.payload.code, -1);
     assert.match(noImageBg.payload.message, /Invalid image URL/i);
+
+    // History must identify the persisted model, not the last selected model.
+    const submitMockForHistory = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (
+        String(input).includes('queue.fal.run') &&
+        String(input).endsWith('/status')
+      ) {
+        return new Response(JSON.stringify({ status: 'IN_QUEUE' }), {
+          status: 200,
+        });
+      }
+      return submitMockForHistory(input, init);
+    };
+    const { GET: getHistory } =
+      await import('../src/routes/api/photo-editor/edits');
+    const historyResponse = await getHistory({
+      request: new Request('http://localhost:3000/api/photo-editor/edits', {
+        headers: { cookie },
+      }),
+    });
+    const history = await historyResponse.json();
+    assert.equal(history.code, 0, JSON.stringify(history));
+    const historyNames = new Set(
+      history.data.items.map((item: { modelName: string }) => item.modelName)
+    );
+    for (const name of [
+      'GPT Image 2.6',
+      'Nano Banana 2',
+      'Nano Banana 2.1',
+      'Nano Banana Pro',
+      'BRIA Background Removal',
+    ]) {
+      assert.ok(historyNames.has(name), 'History includes ' + name);
+    }
+    const { GET: getAdminTasks } =
+      await import('../src/server/admin/handlers/ai-tasks');
+    const adminResponse = await getAdminTasks({
+      request: new Request(
+        'http://localhost:3000/api/admin/ai-tasks?pageSize=100&userId=' +
+          encodeURIComponent(userId)
+      ),
+      params: {},
+      actor: { userId: 'admin-test', permissions: ['*'] },
+    });
+    const admin = await adminResponse.json();
+    assert.equal(admin.code, 0, JSON.stringify(admin));
+    const adminRow = admin.data.items.find(
+      (item: { id: string }) => item.id === sdkTask.id
+    );
+    assert.equal(adminRow.modelName, 'Nano Banana 2');
+    assert.equal(adminRow.model, 'fal-ai/nano-banana-2/edit');
   } finally {
     globalThis.fetch = originalFetch;
   }

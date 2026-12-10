@@ -15,8 +15,14 @@ import {
   validateMediaFile,
   type ModelDefinition,
 } from './core';
-import { gptImage26, nanoBanana2 } from './models';
-import { GeneratorFields } from './react';
+import {
+  gptImage26,
+  imageModelFamilies,
+  nanoBanana2,
+  nanoBanana21,
+  nanoBananaPro,
+} from './models';
+import { GeneratorFields, ModelSelector } from './react';
 
 const registry = createRegistry([gptImage26, nanoBanana2]);
 const gpt = registry.get(gptImage26.id);
@@ -298,4 +304,98 @@ test('React parameter renderer changes with model, supports host renderer inject
   assert.match(second, /Outputs/);
   assert.match(first, /Custom aspect ratio/);
   assert.match(second, /Custom aspect ratio/);
+});
+
+test('family registry groups explicitly, sorts and resolves default variants', () => {
+  const catalog = createRegistry(
+    [nanoBananaPro, nanoBanana2, gptImage26, nanoBanana21],
+    imageModelFamilies
+  );
+  const groups = catalog.listFamilies({
+    mediaType: 'image',
+    workflow: 'image-to-image',
+  });
+  assert.deepEqual(
+    groups.map((group) => group.id),
+    ['gpt-image', 'nano-banana']
+  );
+  assert.deepEqual(
+    groups[1].models.map((model) => model.id),
+    ['nano-banana-2.1', 'nano-banana-2', 'nano-banana-pro']
+  );
+  assert.equal(groups[1].defaultModelId, nanoBanana21.id);
+  assert.deepEqual(catalog.listFamilies({ mediaType: 'video' }), []);
+  assert.deepEqual(catalog.listFamilies({ workflow: 'first-frame' }), []);
+  // An unavailable preferred model or entire family is never advertised.
+  const restricted = createRegistry(
+    [nanoBananaPro, nanoBanana2],
+    imageModelFamilies
+  );
+  assert.deepEqual(
+    restricted.listFamilies().map((group) => group.id),
+    ['nano-banana']
+  );
+  assert.equal(restricted.listFamilies()[0].defaultModelId, nanoBanana2.id);
+  const textOnly = {
+    ...nanoBanana21,
+    defaultWorkflow: 'text-to-image',
+    workflows: { 'text-to-image': nanoBanana21.workflows['text-to-image'] },
+  };
+  const mixed = createRegistry([textOnly, nanoBanana2], imageModelFamilies);
+  assert.equal(
+    mixed.listFamilies({ workflow: 'image-to-image' })[0].defaultModelId,
+    nanoBanana2.id
+  );
+  assert.equal(
+    mixed.listFamilies({ workflow: 'text-to-image' })[0].defaultModelId,
+    nanoBanana21.id
+  );
+  assert.throws(
+    () =>
+      createRegistry(
+        [gptImage26],
+        [...imageModelFamilies, imageModelFamilies[0]]
+      ),
+    /Duplicate model family/
+  );
+  assert.throws(
+    () =>
+      createRegistry(
+        [gptImage26],
+        [{ id: 'other', name: 'Other', defaultModelId: gptImage26.id }]
+      ),
+    /another family/
+  );
+  assert.equal(
+    createRegistry([nanoBanana2]).listFamilies()[0].id,
+    'nano-banana'
+  );
+});
+
+test('controlled selector renders selected variant and disables unavailable workflows', () => {
+  const catalog = createRegistry(
+    [gptImage26, nanoBanana21, nanoBananaPro],
+    imageModelFamilies
+  );
+  const markup = renderToStaticMarkup(
+    createElement(ModelSelector, {
+      registry: catalog,
+      value: nanoBanana21.id,
+      onChange: () => {},
+      workflow: 'image-to-image',
+    })
+  );
+  assert.match(markup, /Nano Banana 2.1/);
+  assert.match(markup, /aria-expanded="false"/);
+  assert.doesNotMatch(markup, /Nano Banana Pro/);
+  const unavailable = renderToStaticMarkup(
+    createElement(ModelSelector, {
+      registry: catalog,
+      value: nanoBanana21.id,
+      onChange: () => {},
+      workflow: 'first-frame',
+    })
+  );
+  assert.match(unavailable, /disabled=""/);
+  assert.match(unavailable, /Select a model/);
 });

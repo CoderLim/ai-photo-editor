@@ -56,7 +56,7 @@ outside the SDK.
 
 The homepage and Image to Image page now use the headless hook and
 GeneratorFields with host renderers. The host allowlist in
-`src/modules/photo-editor/config.ts` exposes GPT Image 2.6 and Nano Banana 2.
+`src/modules/photo-editor/config.ts` exposes GPT Image 2.6 and Nano Banana 2, 2.1 and Pro.
 Specialized tool pages keep their existing model and API contract.
 
 - SDK `./server` provides a validated binding registry (mapping, not network
@@ -77,8 +77,7 @@ Specialized tool pages keep their existing model and API contract.
 - Nano Banana site profile deliberately limits outputs to a single PNG and
   eight input photos (10 MB per photo, same upload UI). No mask, web search,
   alternate formats or multi-output billing. Site price is 20/30/40 credits
-  for 1K/2K/4K respectively; review before production deployment. GPT pricing
-  is unchanged.
+  for 1K/2K/4K respectively; 2.1 uses 10/15/35 credits with minimal thinking, Pro uses 40/40/80. These are provisional site tariffs, not guaranteed upstream costs. Review before production deployment. GPT pricing is unchanged.
 
 A new model requires a verified capability profile, a site tariff, bindings
 for every offered workflow, appropriate field renderers, and tests. Do not
@@ -93,3 +92,31 @@ Tests: `pnpm test:generator-sdk`, `pnpm test:photo-edit`,
 Mocked provider tests cover submit, replay, ownership, model/workflow
 validation, result query, webhook and refund; paid upstream generation and
 live R2 persistence need a manual smoke test before rollout.
+
+## Model families
+
+Pass optional `ModelFamilyDefinition[]` as the second argument to
+`createRegistry`. Each concrete model declares its `family` explicitly.
+`registry.listFamilies({ mediaType, workflow })` returns only available groups
+and compatible variants, ordered by configured presentation order, with a
+default that falls back to the first available variant. A family can have a
+preferred variant not offered by a particular host. Family IDs are never sent
+to generation endpoints.
+
+```tsx
+import { ModelSelector } from './react';
+
+<ModelSelector
+  registry={registry}
+  value={form.state.modelId}
+  workflow={form.state.workflow}
+  mediaType="image"
+  onChange={form.selectModel}
+/>;
+```
+
+The selector is controlled and framework-independent beyond React. A single
+variant selects directly; a multi-variant family opens its member list without
+changing the form until a concrete variant is chosen. Host classes and icon
+renderers customize styling. Escape/outside click dismisses the picker, and
+disabled state blocks changes. Only existing site allowlist models are shown.

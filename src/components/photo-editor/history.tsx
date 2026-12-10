@@ -22,6 +22,7 @@ type Item = {
   originalUrl?: string;
   resultUrl?: string;
   credits: number;
+  modelName?: string | null;
 };
 
 const SIGN_IN_HREF = `/sign-in?callbackUrl=${encodeURIComponent('/creations')}`;
@@ -163,6 +164,11 @@ export function PhotoEditHistory() {
                 )}
               </button>
               <div className="space-y-2 p-4">
+                {item.modelName && (
+                  <p className="text-xs font-medium break-words text-slate-600">
+                    {item.modelName}
+                  </p>
+                )}
                 <p className="line-clamp-2 text-sm font-medium text-slate-900">
                   {item.prompt}
                 </p>
@@ -198,6 +204,11 @@ export function PhotoEditHistory() {
             <DialogDescription className="line-clamp-2 text-slate-500">
               {active?.prompt}
             </DialogDescription>
+            {active?.modelName && (
+              <p className="text-xs font-medium break-words text-slate-600">
+                {active.modelName}
+              </p>
+            )}
           </DialogHeader>
 
           {canCompare ? (

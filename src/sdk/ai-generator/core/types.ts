@@ -35,10 +35,21 @@ export type WorkflowSpec = {
   prompt: { required: boolean; maxChars: number };
   constraints?: readonly FieldConstraint[];
 };
+/** Presentation metadata only; model capabilities and provider bindings stay separate. */
+export type ModelFamilyDefinition = {
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  order?: number;
+  defaultModelId?: string;
+};
 export type ModelDefinition = {
   id: string;
   name: string;
   family: string;
+  description?: string;
+  order?: number;
   mediaType: MediaType;
   defaultWorkflow: string;
   workflows: Readonly<Record<string, WorkflowSpec>>;

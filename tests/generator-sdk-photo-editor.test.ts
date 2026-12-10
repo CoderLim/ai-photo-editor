@@ -12,14 +12,19 @@ import {
   quotePhotoGenerator,
 } from '../src/modules/photo-editor/config';
 import { createRegistry } from '../src/sdk/ai-generator/core';
-import { gptImage26, nanoBanana2 } from '../src/sdk/ai-generator/models';
+import {
+  gptImage26,
+  nanoBanana2,
+  nanoBanana21,
+  nanoBananaPro,
+} from '../src/sdk/ai-generator/models';
 
 const gpt = createRegistry([gptImage26]).get(gptImage26.id);
 
 test('site registry enables only supported single-output model profiles', () => {
   assert.deepEqual(
     PHOTO_GENERATOR_REGISTRY.list().map((model) => model.id),
-    [gptImage26.id, nanoBanana2.id]
+    [gptImage26.id, nanoBanana2.id, nanoBanana21.id, nanoBananaPro.id]
   );
   const nano = PHOTO_GENERATOR_REGISTRY.get(nanoBanana2.id);
   const spec = nano.workflows['image-to-image'];
@@ -61,37 +66,58 @@ test('legacy Photo Editor config and charges remain stable and follow the SDK ca
 test('homepage and image-to-image settings preserve the existing control order', async () => {
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const { PhotoGeneratorSettings } =
+  const { PhotoGeneratorSettings, PhotoGeneratorModelSelector } =
     await import('../src/components/photo-editor/photo-generator-settings');
   const noop = () => {};
   for (const workflow of ['image-to-image', 'text-to-image'] as const) {
     const markup = renderToStaticMarkup(
-      createElement(PhotoGeneratorSettings, {
-        workflow,
-        edit: {
-          quality: 'medium',
-          resolution: '1k',
-          imageSize: 'auto',
-          loading: false,
-          changeQuality: noop,
-          changeResolution: noop,
-          changeImageSize: noop,
-          modelId: PHOTO_GENERATOR_DEFAULT_MODEL_ID,
-          modelSelectionEnabled: true,
-          generatorParams: {
+      createElement(
+        ({ edit, workflow }: Parameters<typeof PhotoGeneratorSettings>[0]) =>
+          createElement(
+            'div',
+            null,
+            createElement(PhotoGeneratorModelSelector, { edit, workflow }),
+            createElement('div', null, 'Image Upload'),
+            createElement('div', null, 'Prompt'),
+            createElement(PhotoGeneratorSettings, { edit, workflow })
+          ),
+        {
+          workflow,
+          edit: {
             quality: 'medium',
             resolution: '1k',
-            aspectRatio: 'auto',
+            imageSize: 'auto',
+            loading: false,
+            changeQuality: noop,
+            changeResolution: noop,
+            changeImageSize: noop,
+            modelId: PHOTO_GENERATOR_DEFAULT_MODEL_ID,
+            modelSelectionEnabled: true,
+            generatorParams: {
+              quality: 'medium',
+              resolution: '1k',
+              aspectRatio: 'auto',
+            },
+            changeModel: noop,
+            changeGeneratorParam: noop,
           },
-          changeModel: noop,
-          changeGeneratorParam: noop,
-        },
-      })
+        }
+      )
     );
     const resolution = markup.indexOf('Image Resolution');
     const aspect = markup.indexOf('Aspect Ratio');
     const quality = markup.indexOf('>Quality<');
-    assert.ok(resolution >= 0 && aspect > resolution && quality > aspect);
+    assert.ok(markup.indexOf('>Model<') < markup.indexOf('Image Upload'));
+    assert.ok(markup.indexOf('Image Upload') < markup.indexOf('Prompt'));
+    assert.ok(
+      markup.indexOf('Prompt') < resolution &&
+        aspect > resolution &&
+        quality > aspect
+    );
+    assert.equal((markup.match(/>Model</g) || []).length, 1);
+    assert.match(markup, /class="sr-only">Model<\/span>/);
+    assert.match(markup, /aria-labelledby=/);
+    assert.match(markup, /image-models\/openai\.svg/);
     assert.match(markup, /Everyday edits with a balanced cost/);
   }
 });
@@ -99,28 +125,40 @@ test('homepage and image-to-image settings preserve the existing control order',
 test('Nano Banana settings use its own fields and price without GPT quality controls', async () => {
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const { PhotoGeneratorSettings } =
+  const { PhotoGeneratorSettings, PhotoGeneratorModelSelector } =
     await import('../src/components/photo-editor/photo-generator-settings');
   const noop = () => {};
   const markup = renderToStaticMarkup(
-    createElement(PhotoGeneratorSettings, {
-      edit: {
-        quality: 'medium',
-        resolution: '2k',
-        imageSize: 'auto',
-        loading: false,
-        changeQuality: noop,
-        changeResolution: noop,
-        changeImageSize: noop,
-        modelId: nanoBanana2.id,
-        modelSelectionEnabled: true,
-        generatorParams: { resolution: '2k', aspectRatio: '3:2' },
-        changeModel: noop,
-        changeGeneratorParam: noop,
-      },
-    })
+    createElement(
+      ({ edit, workflow }: Parameters<typeof PhotoGeneratorSettings>[0]) =>
+        createElement(
+          'div',
+          null,
+          createElement(PhotoGeneratorModelSelector, { edit, workflow }),
+          createElement('div', null, 'Image Upload'),
+          createElement('div', null, 'Prompt'),
+          createElement(PhotoGeneratorSettings, { edit, workflow })
+        ),
+      {
+        edit: {
+          quality: 'medium',
+          resolution: '2k',
+          imageSize: 'auto',
+          loading: false,
+          changeQuality: noop,
+          changeResolution: noop,
+          changeImageSize: noop,
+          modelId: nanoBanana2.id,
+          modelSelectionEnabled: true,
+          generatorParams: { resolution: '2k', aspectRatio: '3:2' },
+          changeModel: noop,
+          changeGeneratorParam: noop,
+        },
+      }
+    )
   );
   assert.match(markup, /Nano Banana 2/);
+  assert.match(markup, /image-models\/google\.svg/);
   assert.match(markup, /3:2/);
   assert.doesNotMatch(markup, />Quality</);
   assert.equal(quotePhotoGenerator(nanoBanana2.id, { resolution: '1k' }), 20);
@@ -193,4 +231,84 @@ test('server binding validates workflow, model, pricing, parameters and input sl
       }),
     /Unsupported field/
   );
+});
+
+test('every enabled model variant maps both workflows to an explicit Fal endpoint and tariff', async () => {
+  const { preparePhotoGeneration } =
+    await import('../src/modules/photo-editor/generator-binding');
+  const variants = [
+    {
+      id: nanoBanana21.id,
+      endpoint: 'google/nano-banana-2.1',
+      prices: [10, 15, 35],
+    },
+    {
+      id: nanoBananaPro.id,
+      endpoint: 'fal-ai/nano-banana-pro',
+      prices: [40, 40, 80],
+    },
+    {
+      id: nanoBanana2.id,
+      endpoint: 'fal-ai/nano-banana-2',
+      prices: [20, 30, 40],
+    },
+  ];
+  for (const variant of variants) {
+    for (const [index, resolution] of ['1k', '2k', '4k'].entries()) {
+      for (const imageUrls of [[], ['https://example.test/ref.png']]) {
+        const prepared = preparePhotoGeneration({
+          generator: {
+            modelId: variant.id,
+            params: { resolution, aspectRatio: '3:2' },
+            pricingVersion: PHOTO_GENERATOR_PRICING_VERSION,
+          },
+          tool: 'general',
+          prompt: 'A photo',
+          imageUrls,
+          maskUrl: '',
+        });
+        assert.equal(
+          prepared.providerRequest.endpoint,
+          variant.endpoint + (imageUrls.length ? '/edit' : '')
+        );
+        assert.equal(prepared.credits, variant.prices[index]);
+        assert.equal(prepared.providerRequest.options.num_images, 1);
+        assert.equal(prepared.providerRequest.options.output_format, 'png');
+        assert.equal(prepared.providerRequest.options.limit_generations, true);
+        if (variant.id === nanoBanana21.id) {
+          assert.equal(
+            prepared.providerRequest.options.thinking_level,
+            'minimal'
+          );
+          assert.equal(
+            prepared.providerRequest.options.enable_web_search,
+            false
+          );
+        }
+      }
+    }
+  }
+  assert.equal(
+    PHOTO_GENERATOR_REGISTRY.listFamilies()[1].defaultModelId,
+    nanoBanana21.id
+  );
+});
+
+test('generation history labels persisted endpoints, including historical models and unknown models', async () => {
+  const { taskModelName } =
+    await import('../src/modules/photo-editor/task-model');
+  for (const [endpoint, name] of [
+    ['openai/gpt-image-2.6/flare/edit', 'GPT Image 2.6'],
+    ['openai/gpt-image-2.6/flare/text-to-image', 'GPT Image 2.6'],
+    ['openai/gpt-image-2.6-flare', 'GPT Image 2.6'],
+    ['google/nano-banana-2.1', 'Nano Banana 2.1'],
+    ['google/nano-banana-2.1/edit', 'Nano Banana 2.1'],
+    ['fal-ai/nano-banana-2/edit', 'Nano Banana 2'],
+    ['fal-ai/nano-banana-pro/edit', 'Nano Banana Pro'],
+    ['fal-ai/bria/background/remove', 'BRIA Background Removal'],
+    ['unknown/provider-model', 'unknown/provider-model'],
+    ['constructor', 'constructor'],
+  ])
+    assert.equal(taskModelName(endpoint), name);
+  assert.equal(taskModelName(null), null);
 });

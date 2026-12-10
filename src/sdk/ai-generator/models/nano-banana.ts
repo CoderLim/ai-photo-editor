@@ -53,6 +53,8 @@ const prompt = { required: true, maxChars: 2000 } as const;
 export const nanoBanana2 = {
   id: 'nano-banana-2',
   name: 'Nano Banana 2',
+  description: 'General-purpose image generation and editing',
+  order: 20,
   family: 'nano-banana',
   mediaType: 'image',
   defaultWorkflow: 'image-to-image',
@@ -73,4 +75,22 @@ export const nanoBanana2 = {
       },
     },
   },
+} satisfies ModelDefinition;
+
+// These variants share the verified 1K/2K/4K image-only capability profile.
+// Provider-specific options (thinking, web search) are binding concerns.
+export const nanoBanana21 = {
+  ...nanoBanana2,
+  id: 'nano-banana-2.1',
+  name: 'Nano Banana 2.1',
+  description: 'Cost-efficient image generation and editing',
+  order: 10,
+} satisfies ModelDefinition;
+
+export const nanoBananaPro = {
+  ...nanoBanana2,
+  id: 'nano-banana-pro',
+  name: 'Nano Banana Pro',
+  description: 'Pro image generation and complex edits',
+  order: 30,
 } satisfies ModelDefinition;

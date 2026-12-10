@@ -81,6 +81,8 @@ const prompt = { required: true, maxChars: 2000 } as const;
 export const gptImage26 = {
   id: 'gpt-image-2.6',
   name: 'GPT Image 2.6',
+  description: 'Fine-grained quality and resolution controls',
+  order: 10,
   family: 'gpt-image',
   mediaType: 'image',
   defaultWorkflow: 'image-to-image',

@@ -2,6 +2,7 @@ import { and, count, desc, eq, isNull, type SQL } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import { aiTask, user } from '@/config/db/schema';
+import { taskModelName } from '@/modules/photo-editor/task-model';
 import { respErr, respPage } from '@/lib/resp';
 import { keywordMatch } from '@/lib/sql-search';
 
@@ -129,6 +130,7 @@ export async function GET({ request }: AdminHandlerContext) {
       (row: {
         options: string | null;
         taskResult: string | null;
+        model: string;
         [key: string]: unknown;
       }) => {
         const opts = parseJson(row.options);
@@ -145,6 +147,7 @@ export async function GET({ request }: AdminHandlerContext) {
         const { options: _options, taskResult, ...rest } = row;
         return {
           ...rest,
+          modelName: taskModelName(row.model),
           tool,
           quality,
           imageSize,

@@ -99,12 +99,12 @@ function describe(kind: string, d: Detail): string {
       case 'task_created':
         return [
           d.mediaType,
-          d.model,
+          d.modelName || d.model,
           d.cost ? m['admin.user_detail.timeline_cost']({ cost: d.cost }) : '',
         ];
       case 'task_succeeded':
       case 'task_failed':
-        return [d.mediaType, d.model];
+        return [d.mediaType, d.modelName || d.model];
       case 'ticket_opened':
         return [d.title];
       default:

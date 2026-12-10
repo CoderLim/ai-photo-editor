@@ -4,7 +4,11 @@ import {
   getWorkflow,
   isFieldValueValid,
 } from './state';
-import type { ModelDefinition } from './types';
+import type {
+  MediaType,
+  ModelDefinition,
+  ModelFamilyDefinition,
+} from './types';
 
 function validKey(key: string): boolean {
   return (
@@ -18,7 +22,8 @@ export function assertModelDefinition(model: ModelDefinition): void {
   if (
     !validKey(model.id) ||
     !model.name ||
-    !model.family ||
+    !validKey(model.family) ||
+    (model.order !== undefined && !Number.isFinite(model.order)) ||
     !['image', 'video', 'audio'].includes(model.mediaType)
   )
     throw new Error('Invalid model');
@@ -87,12 +92,67 @@ export function assertModelDefinition(model: ModelDefinition): void {
   }
 }
 
-export function createRegistry(models: readonly ModelDefinition[]) {
+export type ModelFamilyGroup = ModelFamilyDefinition & {
+  models: ModelDefinition[];
+  defaultModelId: string;
+};
+export type ModelFilter = { mediaType?: MediaType; workflow?: string };
+
+export function createRegistry(
+  models: readonly ModelDefinition[],
+  families: readonly ModelFamilyDefinition[] = []
+) {
   const entries = new Map<string, ModelDefinition>();
   for (const model of models) {
     assertModelDefinition(model);
     if (entries.has(model.id)) throw new Error('Duplicate model: ' + model.id);
     entries.set(model.id, model);
+  }
+  const familyEntries = new Map<string, ModelFamilyDefinition>();
+  for (const family of families) {
+    if (
+      !validKey(family.id) ||
+      !family.name.trim() ||
+      (family.order !== undefined && !Number.isFinite(family.order))
+    )
+      throw new Error('Invalid model family');
+    if (familyEntries.has(family.id))
+      throw new Error('Duplicate model family: ' + family.id);
+    const defaultModel = family.defaultModelId
+      ? entries.get(family.defaultModelId)
+      : undefined;
+    if (defaultModel && defaultModel.family !== family.id)
+      throw new Error('Default model belongs to another family: ' + family.id);
+    familyEntries.set(family.id, family);
+  }
+  function listFamilies(filter: ModelFilter = {}): ModelFamilyGroup[] {
+    const grouped = new Map<string, ModelDefinition[]>();
+    for (const model of entries.values()) {
+      if (filter.mediaType && model.mediaType !== filter.mediaType) continue;
+      if (filter.workflow && !Object.hasOwn(model.workflows, filter.workflow))
+        continue;
+      const members = grouped.get(model.family) ?? [];
+      members.push(model);
+      grouped.set(model.family, members);
+    }
+    return [...grouped.entries()]
+      .map(([id, members]) => {
+        // Backward-compatible fallback for callers that haven't registered family metadata.
+        const family = familyEntries.get(id) ?? { id, name: id };
+        const sorted = [...members].sort(
+          (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)
+        );
+        return {
+          ...family,
+          models: sorted,
+          defaultModelId: sorted.some(
+            (model) => model.id === family.defaultModelId
+          )
+            ? family.defaultModelId!
+            : sorted[0].id,
+        };
+      })
+      .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
   }
   return {
     get(id: string): ModelDefinition {
@@ -101,6 +161,7 @@ export function createRegistry(models: readonly ModelDefinition[]) {
       return model;
     },
     list: () => [...entries.values()],
+    listFamilies,
   };
 }
 export type ModelRegistry = ReturnType<typeof createRegistry>;

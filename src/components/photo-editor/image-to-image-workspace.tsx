@@ -6,7 +6,10 @@ import { downloadPhotoResult } from '@/lib/download';
 import { CreditGateDialog } from '@/components/photo-editor/credit-gate-dialog';
 import { GenerateError } from '@/components/photo-editor/generate-error';
 import { ImageUploadField } from '@/components/photo-editor/image-upload-field';
-import { PhotoGeneratorSettings } from '@/components/photo-editor/photo-generator-settings';
+import {
+  PhotoGeneratorModelSelector,
+  PhotoGeneratorSettings,
+} from '@/components/photo-editor/photo-generator-settings';
 import { PromptField } from '@/components/photo-editor/prompt-field';
 import { usePhotoEditSession } from '@/components/photo-editor/use-photo-edit-session';
 import { Button } from '@/components/ui/button';
@@ -47,6 +50,7 @@ export function ImageToImageWorkspace() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(260px,0.68fr)_minmax(0,1.32fr)] lg:items-start">
         <div className="flex max-h-[36rem] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_16px_40px_-28px_rgba(15,23,42,.4)] sm:p-4 lg:sticky lg:top-20">
           <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pr-0.5">
+            <PhotoGeneratorModelSelector edit={edit} />
             <ImageUploadField
               images={
                 edit.result

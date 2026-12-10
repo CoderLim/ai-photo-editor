@@ -19,7 +19,10 @@ import {
   type MaskBrushHandle,
   type MaskBrushState,
 } from '@/components/photo-editor/mask-brush-canvas';
-import { PhotoGeneratorSettings } from '@/components/photo-editor/photo-generator-settings';
+import {
+  PhotoGeneratorModelSelector,
+  PhotoGeneratorSettings,
+} from '@/components/photo-editor/photo-generator-settings';
 import { PromptField } from '@/components/photo-editor/prompt-field';
 import { usePhotoEditSession } from '@/components/photo-editor/use-photo-edit-session';
 import { Button } from '@/components/ui/button';
@@ -199,6 +202,10 @@ export function PhotoEditorWorkspace() {
             </TabsList>
           </Tabs>
           <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-0.5">
+            <PhotoGeneratorModelSelector
+              edit={edit}
+              workflow={isT2i ? 'text-to-image' : 'image-to-image'}
+            />
             {!isT2i && (
               <ImageUploadField
                 images={

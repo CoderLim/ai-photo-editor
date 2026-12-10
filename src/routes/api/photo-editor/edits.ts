@@ -45,6 +45,7 @@ import {
   photoModelInput,
   photoTextToImageInput,
 } from '@/modules/photo-editor/service';
+import { taskModelName } from '@/modules/photo-editor/task-model';
 import { verifyUploadToken } from '@/modules/photo-editor/upload-token';
 import { photoEditWebhookCallbackUrl } from '@/modules/photo-editor/webhook-sign';
 import { md5 } from '@/lib/hash';
@@ -534,7 +535,7 @@ export async function POST({ request }: { request: Request }) {
   }
 }
 
-async function GET({ request }: { request: Request }) {
+export async function GET({ request }: { request: Request }) {
   const user = await sessionFor(request);
   if (!user) return respErr('Unauthorized', { status: 401 });
   const {
@@ -578,6 +579,7 @@ async function GET({ request }: { request: Request }) {
       originalUrl: opts.imageUrl,
       resultUrl: result.images?.[0]?.imageUrl,
       credits: settled.costCredits,
+      modelName: taskModelName(settled.model),
     });
   }
   return respData({ items });

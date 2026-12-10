@@ -12,7 +12,9 @@ import {
   FAL_TEXT_TO_IMAGE_MODEL,
   isPhotoEditQuality,
   isPhotoResolution,
+  NANO_BANANA_21_MODEL_ID,
   NANO_BANANA_MODEL_ID,
+  NANO_BANANA_PRO_MODEL_ID,
   PHOTO_GENERATOR_DEFAULT_MODEL_ID,
   PHOTO_GENERATOR_PRICING_VERSION,
   PHOTO_GENERATOR_REGISTRY,
@@ -60,29 +62,39 @@ const bindings = createBindingRegistry(PHOTO_GENERATOR_REGISTRY, [
       };
     },
   })),
-  ...workflows.map((workflow) => ({
-    modelId: NANO_BANANA_MODEL_ID,
-    workflow,
-    build(state: GeneratorState) {
-      return {
-        provider: 'fal',
-        endpoint:
-          workflow === 'text-to-image'
-            ? NANO_BANANA_FAL_MODEL
-            : NANO_BANANA_FAL_EDIT_MODEL,
-        options: {
-          aspect_ratio: state.params.aspectRatio,
-          resolution: String(state.params.resolution).toUpperCase(),
-          num_images: 1,
-          output_format: 'png',
-          limit_generations: true,
-          ...(workflow === 'image-to-image'
-            ? { image_urls: state.inputs.referenceImages }
-            : {}),
-        },
-      };
-    },
-  })),
+  ...[
+    { modelId: NANO_BANANA_MODEL_ID, endpoint: NANO_BANANA_FAL_MODEL },
+    { modelId: NANO_BANANA_21_MODEL_ID, endpoint: 'google/nano-banana-2.1' },
+    { modelId: NANO_BANANA_PRO_MODEL_ID, endpoint: 'fal-ai/nano-banana-pro' },
+  ].flatMap(({ modelId, endpoint }) =>
+    workflows.map((workflow) => ({
+      modelId,
+      workflow,
+      build(state: GeneratorState) {
+        return {
+          provider: 'fal',
+          endpoint:
+            workflow === 'text-to-image' ? endpoint : endpoint + '/edit',
+          options: {
+            aspect_ratio: state.params.aspectRatio,
+            resolution: String(state.params.resolution).toUpperCase(),
+            num_images: 1,
+            output_format: 'png',
+            limit_generations: true,
+            ...(modelId === NANO_BANANA_21_MODEL_ID
+              ? { thinking_level: 'minimal', enable_web_search: false }
+              : {}),
+            ...(modelId === NANO_BANANA_PRO_MODEL_ID
+              ? { enable_web_search: false }
+              : {}),
+            ...(workflow === 'image-to-image'
+              ? { image_urls: state.inputs.referenceImages }
+              : {}),
+          },
+        };
+      },
+    }))
+  ),
 ]);
 
 function record(value: unknown): value is Record<string, unknown> {
