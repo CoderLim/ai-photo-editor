@@ -6,16 +6,20 @@ import {
   ArrowUp,
   Camera,
   Download,
+  Maximize2,
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { downloadPhotoResult } from '@/lib/download';
+import { cn } from '@/lib/utils';
+import { ImageLightbox } from '@/components/image-lightbox';
 import { Button } from '@/components/ui/button';
 
 import { CreditGateDialog } from './credit-gate-dialog';
 import { GenerateError } from './generate-error';
 import { ImageUploadField } from './image-upload-field';
+import { ResolutionSelector } from './resolution-selector';
 import { usePhotoEditSession } from './use-photo-edit-session';
 
 export const gazeExample = '/images/ai-photo-editor/eye-direction.webp';
@@ -48,6 +52,18 @@ export function EyeDirectionWorkspace() {
     fixedPrompt: `Redirect both eyes to look ${directions[direction][2]}. Move the irises and pupils together toward one distant point. Preserve iris color, pupil size, natural eyelid overlap and consistent catchlights. Only adjust the eye regions. Keep head angle, expression, identity, glasses, skin texture, lighting, framing, background and all other details unchanged. Do not mirror or crop the image.`,
     restoreDraftPrompt: false,
   });
+  const [fullscreen, setFullscreen] = useState<{
+    src: string;
+    alt: string;
+  } | null>(null);
+  const showingEdit = edit.result && !edit.showOriginal;
+  const previewSrc = showingEdit ? edit.result : edit.preview || gazeExample;
+  const previewAlt = showingEdit
+    ? 'Adjusted gaze'
+    : edit.preview
+      ? 'Original portrait'
+      : 'Illustration of a sideways glance on the left and direct eye contact on the right';
+
   async function download() {
     if (!edit.result) return;
     setSaving(true);
@@ -67,12 +83,9 @@ export function EyeDirectionWorkspace() {
   }
   return (
     <>
-      <div className="grid items-start gap-5 lg:grid-cols-[350px_minmax(0,1fr)]">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <fieldset
-            disabled={edit.loading || !!edit.result}
-            className="min-w-0 space-y-4"
-          >
+      <div className="grid gap-5 lg:grid-cols-[350px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <fieldset disabled={edit.loading} className="min-w-0">
             <ImageUploadField
               images={edit.images}
               onAdd={(files) => {
@@ -81,6 +94,11 @@ export function EyeDirectionWorkspace() {
               onRemove={edit.removeImage}
               label="Upload a portrait"
             />
+          </fieldset>
+          <fieldset
+            disabled={edit.loading || !!edit.result}
+            className="mt-4 min-w-0"
+          >
             <div
               role="group"
               aria-label="Gaze direction"
@@ -95,10 +113,13 @@ export function EyeDirectionWorkspace() {
                     setDirection(i);
                     edit.invalidateRequest();
                   }}
-                  className={
-                    'flex min-h-11 items-center justify-center gap-1 rounded-xl border py-2 text-sm font-medium hover:border-blue-500 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 ' +
-                    (i === 0 ? 'col-span-4' : 'flex-col')
-                  }
+                  className={cn(
+                    'flex min-h-11 items-center justify-center gap-1 rounded-xl border py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
+                    i === 0 ? 'col-span-4' : 'flex-col',
+                    direction === i
+                      ? 'border-blue-500 bg-blue-50 text-blue-700 ring-2 ring-blue-100'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-slate-50 hover:text-slate-800'
+                  )}
                 >
                   <Icon className="size-4" />
                   {label}
@@ -106,14 +127,16 @@ export function EyeDirectionWorkspace() {
               ))}
             </div>
           </fieldset>
-          <p className="my-3 text-xs text-slate-600">
-            Left and right follow the picture as you see it.
-          </p>
+          <ResolutionSelector
+            className="my-4 lg:mb-auto lg:pb-4"
+            value={edit.resolution}
+            onChange={edit.changeResolution}
+            disabled={edit.loading || !!edit.result}
+          />
           <GenerateError message={edit.error} />
           {edit.result ? (
             <Button
-              className="h-11 w-full"
-              variant="outline"
+              className="h-11 w-full rounded-xl bg-blue-600 text-white hover:bg-blue-700"
               onClick={edit.clearResult}
             >
               Try another direction on the original
@@ -129,11 +152,8 @@ export function EyeDirectionWorkspace() {
               {edit.selectedQuality.credits} credits
             </Button>
           )}
-          <p className="mt-2 text-center text-xs text-slate-500">
-            {edit.modelName} · {edit.selectedQuality.label}
-          </p>
         </div>
-        <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm font-semibold">
             <span>
               {edit.result
@@ -157,30 +177,32 @@ export function EyeDirectionWorkspace() {
               </div>
             )}
           </div>
-          {edit.preview ? (
+          <button
+            type="button"
+            aria-label={`View ${previewAlt} fullscreen`}
+            aria-haspopup="dialog"
+            onClick={() => setFullscreen({ src: previewSrc, alt: previewAlt })}
+            className={cn(
+              'relative w-full cursor-zoom-in bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 lg:h-auto lg:min-h-[clamp(360px,calc(100dvh-368px),560px)] lg:flex-1',
+              edit.preview
+                ? 'h-[min(52vh,460px)]'
+                : 'aspect-[2/1] lg:aspect-auto'
+            )}
+          >
             <img
-              className="h-[min(52vh,460px)] w-full bg-slate-100 object-contain"
-              src={
-                edit.result && !edit.showOriginal ? edit.result : edit.preview
-              }
-              alt={
-                edit.result && !edit.showOriginal
-                  ? 'Adjusted gaze'
-                  : 'Original portrait'
-              }
+              className="absolute inset-0 size-full object-contain"
+              src={previewSrc}
+              alt={previewAlt}
             />
-          ) : (
-            <figure>
-              <img
-                className="aspect-[2/1] w-full"
-                src={gazeExample}
-                alt="Illustration of a sideways glance on the left and direct eye contact on the right"
-              />
-              <figcaption className="grid grid-cols-2 divide-x py-3 text-center text-sm">
-                <span>Before · Side glance</span>
-                <span>After · Eye contact</span>
-              </figcaption>
-            </figure>
+            <span className="absolute right-3 bottom-3 rounded-lg bg-white/90 p-2 text-slate-700 shadow-sm">
+              <Maximize2 className="size-4" aria-hidden="true" />
+            </span>
+          </button>
+          {!edit.preview && (
+            <div className="grid grid-cols-2 divide-x py-3 text-center text-sm">
+              <span>Before · Side glance</span>
+              <span>After · Eye contact</span>
+            </div>
           )}
           {edit.preview && (
             <div
@@ -202,6 +224,9 @@ export function EyeDirectionWorkspace() {
           )}
         </div>
       </div>
+      {fullscreen && (
+        <ImageLightbox {...fullscreen} onClose={() => setFullscreen(null)} />
+      )}
       <CreditGateDialog
         mode={edit.creditGate}
         onClose={() => edit.setCreditGate(null)}

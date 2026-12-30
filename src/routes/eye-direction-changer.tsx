@@ -33,18 +33,26 @@ const scenarios = [
   [
     'A selfie taken while watching the screen',
     'When you look at your own face on a phone screen, your eyes can appear to focus just below the lens. Use Look at Camera in the eye direction changer even if you think you were looking down. Choosing Up can send the gaze above the viewer. Check the result at the small size people will see in your profile.',
+    '/images/ai-photo-editor/gaze-selfie.webp',
+    'A woman looking into the camera for a seaside selfie',
   ],
   [
     'A headshot with a slight turn',
     'A headshot can work well with the shoulders angled and the face turned a little to one side. The eye direction changer asks the model to keep that angle while the eyes meet the viewer. Look at the eye farther from the camera. It should still appear slightly narrower if the original perspective made it so.',
+    '/images/ai-photo-editor/gaze-headshot.webp',
+    'A man making direct eye contact with his head slightly tilted',
   ],
   [
     'A thumbnail with a headline',
     'Imagine your portrait sits on the right and the title occupies the empty space on the left. Choose Left to guide attention toward the words. If you plan to flip the layout, flip the portrait first. The eye direction changer follows the frame you upload. Add your lettering after the edit to keep the type sharp.',
+    '/images/ai-photo-editor/gaze-thumbnail.webp',
+    'A creator looking left toward space for a thumbnail headline',
   ],
   [
     'A portrait with an object in frame',
     'For a photo of someone holding a bouquet, a downward glance can connect the person to the flowers. Check whether the object really sits below the eyes. The controls give a general direction, so if you need the person to look at one particular petal, the preset may fall short.',
+    '/images/ai-photo-editor/gaze-bouquet.webp',
+    'A woman looking down at a bouquet of roses and daisies',
   ],
 ];
 
@@ -152,13 +160,24 @@ function EyeDirectionPage() {
             Which way should the eyes look?
           </h2>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {scenarios.map(([heading, body]) => (
+            {scenarios.map(([heading, body, src, alt]) => (
               <article
-                className="rounded-2xl border border-slate-200 bg-white p-6"
+                className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
                 key={heading}
               >
-                <h3 className="mb-2 text-lg font-semibold">{heading}</h3>
-                <p className="leading-7 text-slate-600">{body}</p>
+                <img
+                  src={src}
+                  alt={alt}
+                  width={762}
+                  height={508}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-auto w-full"
+                />
+                <div className="p-5 sm:p-6">
+                  <h3 className="mb-2 text-lg font-semibold">{heading}</h3>
+                  <p className="leading-7 text-slate-600">{body}</p>
+                </div>
               </article>
             ))}
           </div>
@@ -168,6 +187,15 @@ function EyeDirectionPage() {
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
               How to spot a natural gaze correction
             </h2>
+            <img
+              src="/images/ai-photo-editor/gaze-detail.webp"
+              alt="Close-up of both eyes showing the upper lids and matching reflections in the irises"
+              width={1320}
+              height={440}
+              loading="lazy"
+              decoding="async"
+              className="mt-6 h-auto w-full rounded-2xl"
+            />
             {checks.map(([heading, body]) => (
               <div key={heading} className="mt-6">
                 <h3 className="mb-1 text-lg font-semibold">{heading}</h3>

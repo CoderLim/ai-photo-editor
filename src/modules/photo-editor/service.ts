@@ -69,13 +69,18 @@ export function photoModelInput(
   quality: PhotoEditQuality,
   maskUrl?: string,
   imageSize: PhotoImageSize = 'auto',
-  resolution: PhotoResolution = '1k'
+  resolution: PhotoResolution = '1k',
+  sourceRatio?: number
 ) {
   const imageUrls = (Array.isArray(imageUrl) ? imageUrl : [imageUrl]).filter(
     Boolean
   );
   if (!imageUrls.length) throw new Error('At least one image URL is required');
-  const falSize: FalImageSizeValue = resolveFalImageSize(imageSize, resolution);
+  const falSize: FalImageSizeValue = resolveFalImageSize(
+    imageSize,
+    resolution,
+    sourceRatio
+  );
   if (provider === 'fal') {
     return {
       image_urls: imageUrls,

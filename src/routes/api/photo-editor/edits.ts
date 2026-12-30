@@ -16,6 +16,7 @@ import {
   BACKGROUND_REMOVAL_CREDITS,
   DEFAULT_PHOTO_EDIT_QUALITY,
   getPhotoTool,
+  isSupportedGazeRatio,
   MAX_PHOTO_INPUT_IMAGES,
   PHOTO_GENERATOR_DEFAULT_MODEL_ID,
   PHOTO_IMAGE_SIZES,
@@ -187,6 +188,7 @@ export async function POST({ request }: { request: Request }) {
   // Legacy clients remain compatible. The new structured request is an
   // allowlisted model ID and canonical params, never an arbitrary endpoint/price.
   let prepared: ReturnType<typeof preparePhotoGeneration> | undefined;
+  let sourceRatio: number | undefined;
   let imageSize: PhotoImageSize | undefined;
   let resolution: PhotoResolution | undefined;
   let charge: {
@@ -221,6 +223,12 @@ export async function POST({ request }: { request: Request }) {
       try {
         imageSize = photoImageSize(body.imageSize);
         resolution = photoResolution(body.resolution);
+        if (tool === 'eye-direction-changer' && resolution !== '1k') {
+          if (imageSize !== 'auto' || !isSupportedGazeRatio(body.sourceRatio)) {
+            return respErr('Invalid source aspect ratio', { status: 400 });
+          }
+          sourceRatio = body.sourceRatio;
+        }
       } catch (error) {
         if (
           error instanceof PhotoImageSizeError ||
@@ -405,6 +413,7 @@ export async function POST({ request }: { request: Request }) {
               resolution: prepared.params.resolution,
             }
           : { quality: charge.quality }),
+        ...(sourceRatio ? { sourceRatio } : {}),
         ...(imageSize ? { imageSize } : {}),
         ...(resolution ? { resolution } : {}),
         ...(isTextToImage ? { mode: 'text-to-image' } : {}),
@@ -460,7 +469,8 @@ export async function POST({ request }: { request: Request }) {
                   charge.quality!,
                   maskUrl || undefined,
                   imageSize,
-                  resolution
+                  resolution,
+                  sourceRatio
                 )),
         async: true,
         callbackUrl,
