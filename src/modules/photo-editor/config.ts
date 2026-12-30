@@ -454,6 +454,21 @@ export const PHOTO_TOOLS: ToolConfig[] = [
     ],
   },
   {
+    slug: 'eye-direction-changer',
+    title: 'Eye Direction Changer',
+    heading: 'AI Eye Direction Changer',
+    description:
+      'Make a portrait look at the camera or guide the gaze toward a detail in your picture.',
+    category: 'Edit & Retouch',
+    examplePrompt: 'Adjust both eyes to look directly into the camera lens.',
+    limitations: 'Works best with a single clear face and both eyes open.',
+    steps: [
+      'Upload a portrait.',
+      'Choose a gaze direction.',
+      'Compare the eyes and download the result.',
+    ],
+  },
+  {
     slug: 'image-to-image',
     title: 'AI Image to Image Editor',
     heading: 'Image to Image Online',
@@ -488,6 +503,20 @@ export const TEXT_EDIT_PROMPT_SUFFIX = `Edit only the text specified in the user
 
 /** Max length for the user-facing edit-text instruction before the suffix. */
 export const TEXT_EDIT_USER_PROMPT_MAX = 1200;
+
+const toolLinks: Record<string, string> = {
+  'remove-background': '/ai-background-remover',
+  'remove-object': '/ai-object-remover',
+  'enhance-photo': '/ai-photo-enhancer',
+  'change-background': '/photo-background-changer',
+  'edit-text': '/photo-text-editor',
+  'image-to-image': '/image-to-image/',
+  'eye-direction-changer': '/eye-direction-changer',
+};
+
+export function photoToolHref(slug: string, fallback: string) {
+  return toolLinks[slug] ?? fallback;
+}
 
 export function getPhotoTool(slug: string) {
   return PHOTO_TOOLS.find((t) => t.slug === slug);

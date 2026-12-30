@@ -71,6 +71,9 @@ export function Footer() {
             <Link href="/ai-photo-enhancer" className="hover:text-blue-600">
               Photo Enhancer
             </Link>
+            <Link href="/eye-direction-changer" className="hover:text-blue-600">
+              Eye Direction Changer
+            </Link>
             <Link href="/photo-text-editor" className="hover:text-blue-600">
               Photo Text Editor
             </Link>

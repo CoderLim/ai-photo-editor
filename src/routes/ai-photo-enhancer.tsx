@@ -434,7 +434,14 @@ function PhotoEnhancerPage() {
             </a>
           </div>
           <p className="mx-auto mt-5 max-w-6xl text-center text-sm text-slate-500">
-            Looking for a different edit? Open the{' '}
+            Need to correct eye contact? Try the{' '}
+            <Link
+              href="/eye-direction-changer"
+              className="font-semibold text-blue-600 hover:underline"
+            >
+              Eye Direction Changer
+            </Link>
+            . For other edits, open the{' '}
             <Link
               href="/"
               className="font-semibold text-blue-600 hover:underline"

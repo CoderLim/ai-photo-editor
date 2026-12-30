@@ -24,6 +24,9 @@ export const Route = createFileRoute('/tools/$slug')({
     if (params.slug === 'remove-object') {
       throw redirect({ to: '/ai-object-remover' });
     }
+    if (params.slug === 'eye-direction-changer') {
+      throw redirect({ to: '/eye-direction-changer' });
+    }
     if (!getPhotoTool(params.slug)) {
       throw redirect({ to: '/' });
     }

@@ -15,6 +15,7 @@ const STATIC_PATHS = [
   '/ai-object-remover',
   '/photo-background-changer',
   '/photo-text-editor',
+  '/eye-direction-changer',
   '/ai-photo-prompts',
   '/model/nano-banana-3',
   '/image-to-image/',

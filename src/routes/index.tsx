@@ -9,7 +9,11 @@ import {
 
 import { Link } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
-import { EDIT_CREDITS, PHOTO_TOOLS } from '@/modules/photo-editor/config';
+import {
+  EDIT_CREDITS,
+  PHOTO_TOOLS,
+  photoToolHref,
+} from '@/modules/photo-editor/config';
 import { pageHead } from '@/lib/seo';
 import { sitePublisher } from '@/lib/site-identity';
 import { Footer } from '@/blocks/footer';
@@ -490,21 +494,7 @@ function HomePage() {
               {PHOTO_TOOLS.map((tool, i) => (
                 <Link
                   key={tool.slug}
-                  href={
-                    tool.slug === 'remove-background'
-                      ? '/ai-background-remover'
-                      : tool.slug === 'remove-object'
-                        ? '/ai-object-remover'
-                        : tool.slug === 'enhance-photo'
-                          ? '/ai-photo-enhancer'
-                          : tool.slug === 'change-background'
-                            ? '/photo-background-changer'
-                            : tool.slug === 'edit-text'
-                              ? '/photo-text-editor'
-                              : tool.slug === 'image-to-image'
-                                ? '/image-to-image/'
-                                : '#editor'
-                  }
+                  href={photoToolHref(tool.slug, '#editor')}
                   className="group overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg"
                 >
                   <span

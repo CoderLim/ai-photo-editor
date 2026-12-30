@@ -14,6 +14,7 @@ export function Header() {
           href: '/photo-background-changer',
           label: 'Photo Background Changer',
         },
+        { href: '/eye-direction-changer', label: 'Eye Direction Changer' },
         { href: '/photo-text-editor', label: 'Photo Text Editor' },
       ],
     },

@@ -39,6 +39,11 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
     description: 'Change photo backgrounds to a color, preset, or custom image',
   },
   {
+    path: '/eye-direction-changer',
+    title: 'Eye Direction Changer',
+    description: 'Correct eye contact or redirect the gaze in a portrait.',
+  },
+  {
     path: '/photo-text-editor',
     title: 'Photo Text Editor',
     description:
