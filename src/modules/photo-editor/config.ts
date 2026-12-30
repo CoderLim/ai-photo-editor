@@ -207,12 +207,38 @@ const RESOLUTION_PIXELS: Record<
 export type FalImageSizeValue =
   PhotoImageSize | { width: number; height: number };
 
+export function isSupportedGazeRatio(value: unknown): value is number {
+  return typeof value === 'number' && value >= 1 / 3 && value <= 3;
+}
+
 /** Map UI aspect + resolution to Fal `image_size`. */
 export function resolveFalImageSize(
   aspect: PhotoImageSize,
-  resolution: PhotoResolution
+  resolution: PhotoResolution,
+  sourceRatio?: number
 ): FalImageSizeValue {
   if (resolution === '1k') return aspect;
+  if (aspect === 'auto' && sourceRatio !== undefined) {
+    if (!isSupportedGazeRatio(sourceRatio))
+      throw new Error('Invalid source aspect ratio');
+    // Keep the existing tier's pixel budget and align dimensions to 16px.
+    const ratio = Math.max(sourceRatio, 1 / sourceRatio);
+    const maxSide = RESOLUTION_PIXELS.landscape_16_9[resolution][0];
+    const budget = RESOLUTION_PIXELS.square[resolution][0] ** 2;
+    const longSide = Math.min(
+      maxSide,
+      16 * Math.floor(Math.sqrt(budget * ratio) / 16)
+    );
+    const shortSide =
+      16 *
+      Math.min(
+        Math.round(longSide / ratio / 16),
+        Math.floor(budget / longSide / 16)
+      );
+    return sourceRatio >= 1
+      ? { width: longSide, height: shortSide }
+      : { width: shortSide, height: longSide };
+  }
   const [width, height] = RESOLUTION_PIXELS[aspect][resolution];
   return { width, height };
 }

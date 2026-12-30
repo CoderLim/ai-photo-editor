@@ -10,6 +10,7 @@ import {
   PHOTO_RESOLUTIONS,
   photoEditCharge,
   quotePhotoGenerator,
+  resolveFalImageSize,
 } from '../src/modules/photo-editor/config';
 import { createRegistry } from '../src/sdk/ai-generator/core';
 import {
@@ -329,4 +330,43 @@ test('generation history labels persisted endpoints, including historical models
   ])
     assert.equal(taskModelName(endpoint), name);
   assert.equal(taskModelName(null), null);
+});
+
+test('gaze edits preserve source proportions within the selected pixel budget', () => {
+  assert.equal(resolveFalImageSize('auto', '1k'), 'auto');
+  assert.deepEqual(resolveFalImageSize('auto', '2k'), {
+    width: 2048,
+    height: 2048,
+  });
+  assert.deepEqual(resolveFalImageSize('auto', '4k', 9 / 16), {
+    width: 2160,
+    height: 3840,
+  });
+  for (const resolution of ['2k', '4k'] as const) {
+    for (const ratio of [
+      1 / 3,
+      9 / 16,
+      2 / 3,
+      3 / 4,
+      4 / 5,
+      1,
+      4 / 3,
+      16 / 9,
+      3,
+    ]) {
+      const size = resolveFalImageSize('auto', resolution, ratio);
+      assert.ok(typeof size === 'object');
+      assert.ok(Math.abs(size.width / size.height / ratio - 1) < 0.012);
+      assert.equal((size.width | size.height) % 16, 0);
+      assert.ok(
+        size.width * size.height <= (resolution === '2k' ? 2048 : 2880) ** 2
+      );
+    }
+    for (const bad of [NaN, Infinity, 0, -1, 4])
+      assert.throws(() => resolveFalImageSize('auto', resolution, bad));
+  }
+  assert.deepEqual(
+    PHOTO_RESOLUTIONS.map((r) => photoEditCharge('medium', r.id).credits),
+    [10, 20, 40]
+  );
 });

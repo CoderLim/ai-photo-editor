@@ -20,6 +20,7 @@ import {
   DEFAULT_PHOTO_RESOLUTION,
   isPhotoEditQuality,
   isPhotoResolution,
+  isSupportedGazeRatio,
   MAX_PHOTO_INPUT_IMAGES,
   PHOTO_EDIT_QUALITIES,
   PHOTO_GENERATOR_DEFAULT_MODEL_ID,
@@ -692,6 +693,25 @@ export function usePhotoEditSession({
         return;
       }
 
+      let sourceRatio: number | undefined;
+      if (toolSlug === 'eye-direction-changer' && resolution !== '1k') {
+        const image = new Image();
+        image.src = imagesRef.current[0].preview;
+        try {
+          await image.decode();
+        } catch {
+          throw new Error(
+            'Could not read the photo dimensions. Try uploading it again.'
+          );
+        }
+        sourceRatio = image.naturalWidth / image.naturalHeight;
+        if (!isSupportedGazeRatio(sourceRatio)) {
+          throw new Error(
+            'For very wide or tall photos, choose 1K or crop to an aspect ratio between 1:3 and 3:1.'
+          );
+        }
+      }
+
       let imageUrls: string[] = [];
       let uploadTokens: string[] = [];
       let maskUrl = '';
@@ -772,6 +792,7 @@ export function usePhotoEditSession({
             quality,
             imageSize,
             resolution,
+            sourceRatio,
             requestId: requestId.current,
             ...(modelSelectionEnabled
               ? {
