@@ -11,6 +11,7 @@ import {
 import { toast } from 'sonner';
 
 import { downloadPhotoResult } from '@/lib/download';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 import { CreditGateDialog } from './credit-gate-dialog';
@@ -95,10 +96,13 @@ export function EyeDirectionWorkspace() {
                     setDirection(i);
                     edit.invalidateRequest();
                   }}
-                  className={
-                    'flex min-h-11 items-center justify-center gap-1 rounded-xl border py-2 text-sm font-medium hover:border-blue-500 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 ' +
-                    (i === 0 ? 'col-span-4' : 'flex-col')
-                  }
+                  className={cn(
+                    'flex min-h-11 items-center justify-center gap-1 rounded-xl border py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
+                    i === 0 ? 'col-span-4' : 'flex-col',
+                    direction === i
+                      ? 'border-blue-500 bg-blue-50 text-blue-700 ring-2 ring-blue-100'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-slate-50 hover:text-slate-800'
+                  )}
                 >
                   <Icon className="size-4" />
                   {label}
